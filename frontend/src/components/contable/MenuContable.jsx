@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import '../../styles/Contabilidad.css'
 import { FolderOpen, ArrowLeftRight, BarChart3, ArrowDownUp, FileText, ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
-import { LIBROS, librosObligatorios, tieneRegla, impuestosActivos } from '../../services/informes'
+import { LIBROS, librosObligatorios, tieneRegla } from '../../services/informes'
+import { llevaRegistroBienes } from '../../services/tiposActivo'
 import { tieneReportes } from '../../services/reportes'
 import { formulariosPara } from '../../services/formularios'
 import { ContableProvider } from './ContableContext'
@@ -22,7 +23,7 @@ const MENUS = [
         ]
       },
       // reemplaza a Revalúo & Depreciación en IVA, IRP, IRP-RSP e IRP-RGC
-      { id: 'ct-bienes', label: 'Bienes de activo fijo', hint: 'casas, autos, motos y más' },
+      { id: 'ct-bienes', label: 'Bienes de activo fijo', hint: 'tipos del Decreto 6105/2021' },
       { id: 'ct-personas', label: 'Personas' },
       { id: 'ct-plan', label: 'Plan de Cuentas' },
       { id: 'ct-timbrados', label: 'Timbrados' }
@@ -153,7 +154,6 @@ const LIBRO_CONTABLE = new Set(LIBROS.filter((l) => l.clase === 'contable').map(
 // Revalúo & Depreciación (y su informe): no aplica a quien solo tributa IVA, IRP, IRP-RSP o IRP-RGC;
 // a ellos se les muestra el registro simple de bienes (ct-bienes)
 const ACTIVO_FIJO = ['ct-activos', 'ct-revaluo', 'ct-inf-activos']
-const SIN_ACTIVO_FIJO = new Set(['iva', 'irp', 'irp_rsp', 'irp_rgc'])
 // Informes → Balance General: para quien lleva contabilidad (Libro Inventario y Balances)
 const BALANCES = ['ct-bal-49', 'ct-bal-5', 'ct-bal-sumas', 'ct-anexo5']
 
@@ -170,8 +170,7 @@ export const menusPara = (contribuyente) => {
   const conReportes = !(contribuyente?.impuestos || []).length || tieneReportes(contribuyente)
   const imps = contribuyente?.impuestos || []
   const conRenta = !imps.length || imps.some((id) => /^(irp|ire)/.test(id))
-  const activos = impuestosActivos(contribuyente)
-  const conActivoFijo = !activos.length || activos.some((id) => !SIN_ACTIVO_FIJO.has(id))
+  const conActivoFijo = !llevaRegistroBienes(contribuyente)
   const ver = (id) => {
     if (ACTIVO_FIJO.includes(id)) return conActivoFijo
     if (id === 'ct-bienes') return !conActivoFijo
