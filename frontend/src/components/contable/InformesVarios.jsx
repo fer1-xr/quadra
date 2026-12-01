@@ -3,7 +3,8 @@ import { useContable } from './ContableContext'
 import Reporte, { RangoFechas, Selector, Buscador, enRango, rangoEjercicio } from './Reporte'
 import { useCloudCollection } from '../../services/useCloudCollection'
 import {
-  TIPOS, TIPOS_FISCALES, TIPOS_TIMBRADO, CATEGORIAS_ACTIVO, totalesDe, cuadroActivo, analizarRuc, gs, fechaCorta, hoyISO, n0
+  TIPOS, TIPOS_FISCALES, TIPOS_TIMBRADO, CATEGORIAS_ACTIVO, totalesDe, cuadroActivo, analizarRuc, gs, fechaCorta, hoyISO, n0,
+  numeroValido, timbradoValido, timbradoVigente
 } from '../../services/contabilidad'
 import { TIPOS_IMPUESTO, impuestoLabel, impuestosDe, sucursalesDe } from '../GestionClientes'
 
@@ -394,6 +395,112 @@ export function InfRecibos({ tipo }) {
       lineas={cabecera(contribuyente, periodoTxt(r.desde, r.hasta))}
       nombreArchivo={`${titulo} ${contribuyente.ruc} ${r.desde} a ${r.hasta}`}
       vacio={{ titulo: 'Sin recibos en el período', texto: `Se cargan en Movimientos › Recibos › ${cobro ? 'De cobro' : 'De pago'}.` }}
+    />
+  )
+}
+
+/* ── Revisión de documentos: errores y pendientes antes de presentar ── */
+
+/**
+ * controles sobre un comprobante fiscal. `error` impide presentar bien el libro;
+ * `aviso` es un pendiente de carga (por ejemplo, docs anteriores al tipo de gasto)
+ */
+export function problemasDe(d, todos, timbrados) {
+  const out = []
+  const t = TIPOS[d.tipo] || {}
+  const ruc = analizarRuc(d.personaRuc)
+  if (!numeroValido(d.numero)) out.push({ sev: 'error', texto: 'Número con formato inválido (001-001-0000001)' })
+  if (!timbradoValido(d.timbrado)) out.push({ sev: 'error', texto: 'Timbrado con formato inválido (8 dígitos)' })
+  if (!d.personaRuc || !ruc.formato) out.push({ sev: 'error', texto: 'Falta el RUC de la persona' })
+  else if (!ruc.valido) out.push({ sev: 'error', texto: `DV del RUC incorrecto (corresponde ${ruc.esperado})` })
+  if (!String(d.personaNombre || '').trim()) out.push({ sev: 'error', texto: 'Falta el nombre o razón social' })
+  if (d.numero && d.personaRuc && todos.some((o) => o.id !== d.id && o.tipo === d.tipo && o.numero === d.numero && o.personaRuc === d.personaRuc)) {
+    out.push({ sev: 'error', texto: 'Número repetido con el mismo RUC' })
+  }
+  if (!(n0(d.gravada10) + n0(d.gravada5) + n0(d.exenta))) out.push({ sev: 'error', texto: 'Sin importes cargados' })
+  if (d.moneda && d.moneda !== 'PYG' && !(Number(d.cambio) > 0)) out.push({ sev: 'error', texto: 'Moneda extranjera sin tipo de cambio' })
+  if (t.asociado && !d.asociado) out.push({ sev: 'error', texto: 'Nota sin factura asociada' })
+  if ((d.caracter || d.formulario145) === 'rectificativa' && !d.asociado) out.push({ sev: 'error', texto: 'Rectificativa sin la factura original' })
+  if (t.emitido && d.timbrado) {
+    const m = timbrados.find((x) => x.numero === d.timbrado)
+    if (!m) out.push({ sev: 'aviso', texto: 'Timbrado no registrado en Configuraciones' })
+    else if (d.fecha && !timbradoVigente(m, d.fecha)) out.push({ sev: 'error', texto: 'Timbrado vencido a la fecha del documento' })
+  }
+  if (t.lado === 'compra' && !d.gasto) out.push({ sev: 'aviso', texto: 'Tipo de gasto sin clasificar' })
+  return out
+}
+
+export function InfRevision() {
+  const { comprobantes, timbrados, contribuyente, ejercicio } = useContable()
+  const [r, setR, mal] = usePeriodo(ejercicio)
+  const [sev, setSev] = useState('')
+  const [busca, setBusca] = useState('')
+
+  const docs = useMemo(() => comprobantes.items
+    .filter((d) => TIPOS_FISCALES.includes(d.tipo) && !d.anulado && enRango(d.fecha, r.desde, r.hasta)), [comprobantes.items, r.desde, r.hasta])
+
+  const filas = useMemo(() => {
+    const salida = []
+    docs.forEach((d) => {
+      if (!contiene(`${d.personaRuc} ${d.personaNombre} ${d.numero}`, busca)) return
+      problemasDe(d, comprobantes.items, timbrados.items).forEach((p, i) => {
+        if (sev && p.sev !== sev) return
+        salida.push({
+          id: `${d.id}-${i}`,
+          docId: d.id,
+          orden: d.fecha || '',
+          sevOrden: p.sev === 'error' ? 0 : 1,
+          fecha: fechaCorta(d.fecha),
+          tipo: TIPOS[d.tipo].label,
+          numero: d.numero || 's/n',
+          ruc: d.personaRuc,
+          nombre: d.personaNombre,
+          severidad: p.sev === 'error' ? 'Error' : 'Aviso',
+          problema: p.texto,
+          _tono: p.sev === 'error' ? '#b42318' : '#b54708'
+        })
+      })
+    })
+    return salida.sort((a, b) => a.sevOrden - b.sevOrden || a.orden.localeCompare(b.orden))
+  }, [docs, comprobantes.items, timbrados.items, sev, busca])
+
+  const conProblema = new Set(filas.map((f) => f.docId))
+  const errores = filas.filter((f) => f.severidad === 'Error').length
+  const avisos = filas.length - errores
+
+  return (
+    <Reporte
+      titulo="Revisión de documentos"
+      lede="Controles sobre las facturas, notas y recibos del período: formato, RUC, timbrado, cuentas pendientes y carácter. Lo que figura como error conviene corregirlo antes de presentar; los avisos son pendientes de carga."
+      equation={[{ v: 'Documentos' }, { op: '→' }, { v: 'Errores', sub: 'y avisos' }]}
+      caption={periodoTxt(r.desde, r.hasta).toLowerCase()}
+      status={comprobantes.status}
+      aviso={mal ? 'La fecha desde tiene que ser anterior a la fecha hasta.' : ''}
+      filtros={<>
+        <RangoFechas desde={r.desde} hasta={r.hasta} onChange={setR} ejercicio={ejercicio} />
+        <Buscador label="Documento" value={busca} onChange={setBusca} placeholder="RUC, nombre o número" />
+        <Selector label="Mostrar" value={sev} onChange={setSev} opciones={[['', 'Errores y avisos'], ['error', 'Solo errores'], ['aviso', 'Solo avisos']]} />
+      </>}
+      figuras={[
+        { label: 'Documentos revisados', value: docs.length },
+        { label: 'Con problemas', value: conProblema.size },
+        { label: 'Errores', value: errores },
+        { label: 'Avisos', value: avisos }
+      ]}
+      cols={[
+        { k: 'fecha', t: 'Fecha', w: 0.9, mono: true },
+        { k: 'tipo', t: 'Tipo', w: 1.6 },
+        { k: 'numero', t: 'Número', w: 1.4, mono: true },
+        { k: 'ruc', t: 'RUC', w: 1.1, mono: true },
+        { k: 'nombre', t: 'Nombre', w: 2 },
+        { k: 'severidad', t: 'Severidad', w: 0.9 },
+        { k: 'problema', t: 'Problema', w: 3, ancho: true }
+      ]}
+      filas={filas}
+      total={null}
+      lineas={cabecera(contribuyente, periodoTxt(r.desde, r.hasta))}
+      nombreArchivo={`Revisión de documentos ${contribuyente.ruc} ${r.desde} a ${r.hasta}`}
+      vacio={{ titulo: 'Sin observaciones en el período', texto: 'Todo lo cargado pasa los controles. Los documentos se revisan al cambiar el período o los filtros.' }}
     />
   )
 }

@@ -14,7 +14,7 @@ import FacturasPendientes from './FacturasPendientes'
 import ResumenIVA from './ResumenIVA'
 import ResumenIRP from './ResumenIRP'
 import {
-  InfContribuyentes, InfRetenciones, InfIngresosEgresos, InfActivos, InfRecibos, InfTimbrados, InfNumeracion, InfUsuarios, InfAuditoria, InfRG55
+  InfContribuyentes, InfRetenciones, InfIngresosEgresos, InfActivos, InfRecibos, InfTimbrados, InfNumeracion, InfUsuarios, InfAuditoria, InfRG55, InfRevision
 } from './InformesVarios'
 import ImportarExportar from './ImportarExportar'
 import { BalanceSumasSaldos, BalanceRG49, Anexo5Notas } from './Balances'
@@ -47,6 +47,9 @@ export const VISTAS_CONTABLES = {
   'ct-rg55-compra': { titulo: 'RG 55/2020 · Compras y egresos', grupo: 'Informes · RG 55/2020' },
   'ct-nc-compra': { titulo: 'Notas de crédito por compra', grupo: 'Movimientos' },
   'ct-nc-venta': { titulo: 'Notas de crédito por venta', grupo: 'Movimientos' },
+  'ct-nd-compra': { titulo: 'Notas de débito por compra', grupo: 'Movimientos' },
+  'ct-nd-venta': { titulo: 'Notas de débito por venta', grupo: 'Movimientos' },
+  'ct-revision': { titulo: 'Revisión de documentos', grupo: 'Informes · Auxiliares' },
   'ct-recibo-cobro': { titulo: 'Recibos de cobro', grupo: 'Movimientos' },
   'ct-recibo-pago': { titulo: 'Recibos de pago', grupo: 'Movimientos' },
   'ct-ret-emitida': { titulo: 'Retenciones IVA emitidas', grupo: 'Movimientos' },
@@ -80,6 +83,10 @@ function Vista({ vista }) {
       return <NotasCredito key={vista} tipo="nc-compra" />
     case 'ct-nc-venta':
       return <NotasCredito key={vista} tipo="nc-venta" />
+    case 'ct-nd-compra':
+      return <RegistroFiscal key={vista} titulo="Notas de débito por compra" lede="Notas de débito de tus proveedores: aumentan la deuda y el crédito fiscal del período." tipos={['nd-compra']} />
+    case 'ct-nd-venta':
+      return <RegistroFiscal key={vista} titulo="Notas de débito por venta" lede="Notas de débito emitidas a tus clientes, con su timbrado de nota de débito y el débito fiscal del período." tipos={['nd-venta']} />
     case 'ct-recibo-cobro':
     case 'ct-recibo-pago':
       return <Recibos key={vista} tipo={vista.slice(3)} />
@@ -105,6 +112,7 @@ function Vista({ vista }) {
     case 'ct-inf-numeracion': return <InfNumeracion />
     case 'ct-inf-usuarios': return <InfUsuarios />
     case 'ct-inf-auditoria': return <InfAuditoria />
+    case 'ct-revision': return <InfRevision />
     case 'ct-rg55-venta': return <InfRG55 key={vista} lado="venta" />
     case 'ct-rg55-compra': return <InfRG55 key={vista} lado="compra" />
     case 'ct-diario': return <LibroDiario />

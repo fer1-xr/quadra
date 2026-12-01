@@ -14,7 +14,8 @@ import { buscarTimbradoConocido } from '../../services/timbradosConocidos'
 import { API_BASE_URL, authHeaders } from '../../services/api'
 import {
   TIPOS, CTA, totalesDe, lineasDe, gs, fechaCorta, hoyISO, formatearNumero, numeroValido, timbradoValido,
-  siguienteNumero, timbradoVigente, analizarRuc, n0, MESES, leerCDC, formatearCDC, fechaRapida, dvRuc
+  siguienteNumero, timbradoVigente, analizarRuc, n0, MESES, leerCDC, formatearCDC, fechaRapida, dvRuc,
+  TIPOS_GASTO, etiquetaGasto
 } from '../../services/contabilidad'
 import { leerLibro } from '../../services/importarLibro'
 import '../../styles/LibroIVA.css'
@@ -34,6 +35,13 @@ const TIPOS_TIMB = [
   { id: 'electronico', label: 'Electrónico' },
   { id: 'autoimpresor', label: 'Autoimpresor' }
 ]
+
+// carácter del comprobante: original, o rectificativa cuando corrige a otro (se indica cuál)
+const CARACTER = [
+  { id: 'original', label: 'Original' },
+  { id: 'rectificativa', label: 'Rectificativa' }
+]
+const etiquetaCaracter = (d) => (d.caracter || d.formulario145) === 'rectificativa' ? 'Rectificativa' : 'Original'
 
 // consulta pública de la DNIT (pide RUC, timbrado y captcha: la completa el usuario)
 const DNIT_VALIDEZ = 'https://servicios.set.gov.py/eset-publico/consultarValidezDocumentos.do'
@@ -67,7 +75,9 @@ const formVacio = (tipo, fecha = '') => ({
   cuenta: TIPOS[tipo].cuenta,
   imputaciones: [],
   asociado: '',
-  concepto: ''
+  concepto: '',
+  caracter: 'original',
+  gasto: 'directo'
 })
 
 const formDesdeDoc = (d) => {
@@ -327,6 +337,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     if (!d.cuenta) errs.push('Elegí la cuenta de imputación.')
     if (d.imputaciones.length && repartido !== neto) errs.push(`El reparto en cuentas suma ₲ ${gs(repartido)} y el neto es ₲ ${gs(neto)}.`)
     if (t.asociado && d.asociado && !numeroValido(formatearNumero(d.asociado))) errs.push('La factura asociada tiene el formato 001-001-0000001.')
+    if (d.caracter === 'rectificativa' && !numeroValido(formatearNumero(d.asociado))) errs.push('Si es rectificativa, indicá la factura original que corrige (formato 001-001-0000001).')
     if (repetido) errs.push(`Ya está cargado: ${TIPOS[repetido.tipo].label.toLowerCase()} ${repetido.numero} del ${fechaCorta(repetido.fecha)}.`)
     if (errs.length) { setErrores(errs); setTab('encabezado'); return }
 
@@ -519,6 +530,21 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                     </select>
                   </div>
                   <div className="q-field">
+                    <label className="q-label" htmlFor="lf-caracter">Carácter</label>
+                    <select id="lf-caracter" className="q-input ct-select" value={f.caracter || 'original'} onChange={(e) => set({ caracter: e.target.value })} {...nav}>
+                      {CARACTER.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                    </select>
+                  </div>
+                  {esCompra && (
+                    <div className="q-field">
+                      <label className="q-label" htmlFor="lf-gasto" title={TIPOS_GASTO.find((g) => g.id === (f.gasto || 'directo'))?.ayuda}>Tipo de gasto</label>
+                      <select id="lf-gasto" className="q-input ct-select" value={f.gasto || 'directo'} onChange={(e) => set({ gasto: e.target.value })} {...nav}>
+                        {TIPOS_GASTO.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+                      </select>
+                      <small className="ct-hint">{TIPOS_GASTO.find((g) => g.id === (f.gasto || 'directo'))?.ayuda}</small>
+                    </div>
+                  )}
+                  <div className="q-field">
                     <label className="q-label" htmlFor="lf-tt">Tipo timbrado</label>
                     <select id="lf-tt" className="q-input ct-select" value={f.tipoTimbrado} onChange={(e) => set({ tipoTimbrado: e.target.value })} {...nav}>
                       {TIPOS_TIMB.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
@@ -641,9 +667,9 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                     <label className="q-label" htmlFor="lf-ex">Exentas</label>
                     <MontoInput id="lf-ex" value={f.ex} onChange={(v) => set({ ex: v })} {...nav} />
                   </div>
-                  {t.asociado ? (
+                  {(t.asociado || f.caracter === 'rectificativa') ? (
                     <div className="q-field">
-                      <label className="q-label" htmlFor="lf-asoc">Factura asociada</label>
+                      <label className="q-label" htmlFor="lf-asoc">{t.asociado ? 'Factura asociada' : 'Factura original que rectifica'}</label>
                       <input id="lf-asoc" className="q-input q-input--num" value={f.asociado} placeholder="001-001-0000001" onChange={(e) => set({ asociado: e.target.value })} onBlur={() => set({ asociado: formatearNumero(f.asociado) })} {...nav} />
                     </div>
                   ) : <div />}
@@ -722,6 +748,8 @@ const COLUMNAS = [
   { id: 'numero', label: 'Factura', valor: (r) => r.d.numero, cls: 'ct-mono' },
   { id: 'timbrado', label: 'Timbrado', valor: (r) => r.d.timbrado, cls: 'ct-mono' },
   { id: 'tipo', label: 'Tipo', valor: (r) => TIPOS[r.d.tipo].corto },
+  { id: 'caracter', label: 'Carácter', valor: (r) => etiquetaCaracter(r.d) },
+  { id: 'gasto', label: 'Gasto', valor: (r) => (TIPOS[r.d.tipo].lado === 'compra' ? etiquetaGasto(r.d.gasto || 'directo') : '—') },
   { id: 'fecha', label: 'Fecha', valor: (r) => r.d.fecha, cls: 'ct-mono' },
   { id: 'ruc', label: 'RUC', valor: (r) => r.d.personaRuc, cls: 'ct-mono' },
   { id: 'nombre', label: null, valor: (r) => r.d.personaNombre },
@@ -818,8 +846,8 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
   const abrirImport = (origen) => { setOrigenImport(origen); archivoRef.current?.click() }
 
   const exportar = () => {
-    const cab = ['Fecha', 'Tipo', 'Timbrado', 'Número', 'RUC', esCompra ? 'Proveedor' : 'Cliente', 'Condición', 'Moneda', 'Gravada 10%', 'IVA 10%', 'Gravada 5%', 'IVA 5%', 'Exenta', 'Total', 'Cuenta', 'CDC']
-    const data = ordenadas.map((r) => [fechaCorta(r.d.fecha), TIPOS[r.d.tipo].label, r.d.timbrado, r.d.numero, r.d.personaRuc, r.d.personaNombre, r.d.condicion === 'credito' ? 'Crédito' : 'Contado', r.d.moneda || 'PYG', r.s * r.x.base10, r.s * r.x.iva10, r.s * r.x.base5, r.s * r.x.iva5, r.s * r.x.ex, r.total, r.d.cuenta, r.d.cdc || ''])
+    const cab = ['Fecha', 'Tipo', 'Timbrado', 'Número', 'RUC', esCompra ? 'Proveedor' : 'Cliente', 'Condición', 'Moneda', 'Gravada 10%', 'IVA 10%', 'Gravada 5%', 'IVA 5%', 'Exenta', 'Total', 'Cuenta', 'CDC', 'Carácter', 'Tipo de gasto']
+    const data = ordenadas.map((r) => [fechaCorta(r.d.fecha), TIPOS[r.d.tipo].label, r.d.timbrado, r.d.numero, r.d.personaRuc, r.d.personaNombre, r.d.condicion === 'credito' ? 'Crédito' : 'Contado', r.d.moneda || 'PYG', r.s * r.x.base10, r.s * r.x.iva10, r.s * r.x.base5, r.s * r.x.iva5, r.s * r.x.ex, r.total, r.d.cuenta, r.d.cdc || '', etiquetaCaracter(r.d), TIPOS[r.d.tipo].lado === 'compra' ? etiquetaGasto(r.d.gasto || 'directo') : '—'])
     exportarExcel(`${titulo} ${contribuyente.ruc} ${ejercicio}${mes ? `-${mes}` : ''}`, titulo, [[`${titulo} · ${contribuyente.razonSocial} · RUC ${contribuyente.ruc}`], [], cab, ...data, ['', '', '', '', '', 'TOTAL', '', '', tot.base10, tot.iva10, tot.base5, tot.iva5, tot.ex, tot.total]])
   }
 

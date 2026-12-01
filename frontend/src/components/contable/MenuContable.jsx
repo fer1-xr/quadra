@@ -46,6 +46,13 @@ const MENUS = [
         ]
       },
       {
+        label: 'Notas de Débito',
+        items: [
+          { id: 'ct-nd-compra', label: 'Por compra (recibidas)' },
+          { id: 'ct-nd-venta', label: 'Por venta (emitidas)' }
+        ]
+      },
+      {
         label: 'Recibos',
         items: [
           { id: 'ct-recibo-cobro', label: 'De cobro (emitidos)' },
@@ -121,7 +128,8 @@ const MENUS = [
           { id: 'ct-resumen-irp', label: 'Resumen de IRP-RSP', hint: 'servicios personales, PDF' },
           { id: 'ct-resumen-rgc', label: 'Resumen de IRP-RGC', hint: 'ganancia de capital, PDF' },
           { id: 'ct-balance', label: 'Balance General' },
-          { id: 'ct-resultados', label: 'Estado de Resultados' }
+          { id: 'ct-resultados', label: 'Estado de Resultados' },
+          { id: 'ct-revision', label: 'Revisión de documentos', hint: 'errores y pendientes antes de presentar' }
         ]
       }
     ]

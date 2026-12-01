@@ -215,6 +215,16 @@ export const TIPOS = {
 
 export const TIPOS_FISCALES = ['compra', 'nd-compra', 'nc-compra', 'venta', 'nd-venta', 'nc-venta']
 
+/* tipo de gasto (compras): cómo se imputa el IVA del gasto.
+   Definiciones de trabajo para la carga; confirmar con el contador antes de presentar. */
+export const TIPOS_GASTO = [
+  { id: 'directo', label: 'Directo', ayuda: 'Se usa solo en operaciones gravadas: el IVA es crédito fiscal completo.' },
+  { id: 'indistinto', label: 'Indistinto', ayuda: 'Se usa en gravadas y exentas a la vez: el crédito fiscal se prorratea.' },
+  { id: 'exonerado', label: 'Exonerado', ayuda: 'Gasto sin IVA: no genera crédito fiscal.' },
+  { id: 'discriminado', label: 'Discriminado', ayuda: 'El comprobante discrimina el IVA: se toma el crédito según la tasa de cada importe.' }
+]
+export const etiquetaGasto = (id) => TIPOS_GASTO.find((g) => g.id === id)?.label || 'Sin clasificar'
+
 export const TIPOS_TIMBRADO = [
   { id: 'factura', label: 'Factura' },
   { id: 'nota-credito', label: 'Nota de crédito' },

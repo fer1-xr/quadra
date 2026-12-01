@@ -8,7 +8,8 @@ import { Buscador } from './AsientosManuales'
 import { API_BASE_URL, authHeaders } from '../../services/api'
 import {
   TIPOS, CTA, totalesDe, lineasDe, gs, fechaCorta, hoyISO, formatearNumero, numeroValido, timbradoValido,
-  siguienteNumero, timbradoVigente, analizarRuc, n0, leerCDC, formatearCDC, fechaRapida, dvRuc, MESES
+  siguienteNumero, timbradoVigente, analizarRuc, n0, leerCDC, formatearCDC, fechaRapida, dvRuc, MESES,
+  TIPOS_GASTO
 } from '../../services/contabilidad'
 import '../../styles/AsientosManuales.css'
 import '../../styles/NotasCredito.css'
@@ -70,6 +71,7 @@ const formVacio = (tipo, fecha = '') => ({
   personaNombre: '',
   timbrado: '',
   formulario145: 'original',
+  gasto: 'directo',
   moneda: 'PYG',
   cambio: 1,
   facturas: [filaVacia()],
@@ -457,6 +459,14 @@ function ModalNotaCredito({ inicial, onCerrar, mesRef }) {
                 <select id="nc-145" className="nc-input nc-select" value={f.formulario145} onChange={(e) => set({ formulario145: e.target.value })}>
                   {FORM_145.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
+
+                {esCompra && (<>
+                  <label className="nc-label" htmlFor="nc-gasto">Tipo de gasto :</label>
+                  <select id="nc-gasto" className="nc-input nc-select" value={f.gasto || 'directo'} title={TIPOS_GASTO.find((g) => g.id === (f.gasto || 'directo'))?.ayuda}
+                    onChange={(e) => set({ gasto: e.target.value })}>
+                    {TIPOS_GASTO.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+                  </select>
+                </>)}
 
                 <label className="nc-label" htmlFor="nc-moneda">Moneda :</label>
                 <select id="nc-moneda" className="nc-input nc-select" value={f.moneda}
