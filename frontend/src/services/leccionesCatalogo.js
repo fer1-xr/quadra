@@ -1,4 +1,4 @@
-// Catálogo de lecciones del día (Ley 6380, NIIF y finanzas).
+// Catálogo de lecciones del día (Ley 6380, laboral, sociedades, NIIF y finanzas).
 // Cada día del calendario se asigna una lección distinta. El orden se mezcla con una
 // semilla fija, así todos los usuarios ven la misma lección el mismo día, y el ciclo
 // no repite lecciones hasta agotar el catálogo.
@@ -9,6 +9,8 @@ export const CATEGORIAS = {
   LEY_6380: 'Ley 6380',
   NIIF: 'NIIF',
   FINANZAS: 'Finanzas',
+  LABORAL: 'Laboral',
+  SOCIEDADES: 'Sociedades',
 }
 
 const IMAGENES = [
@@ -21,115 +23,199 @@ const IMAGENES = [
 
 // Cada sección: { titulo, texto (opcional), puntos (opcional) }
 const LECCIONES = [
-  // ───────── Ley 6380 ─────────
+  // ───────── Ley 6380 y normas tributarias ─────────
   {
-    id: 'ley6380-objeto',
+    id: 'l6380-que-es',
     categoria: CATEGORIAS.LEY_6380,
-    titulo: 'Ley 6380: Qué busca la modernización de sociedades',
-    resumen: 'La ley moderniza y simplifica el régimen de las sociedades comerciales. Conviene conocer sus principios generales antes de constituir o administrar una empresa.',
+    titulo: 'Ley 6380: la ley tributaria vigente',
+    resumen: 'La Ley 6380/2019 moderniza y simplifica el sistema tributario. Reúne los impuestos a la renta (IRE, IDU, IRP, INR) y al consumo (IVA, ISC).',
     secciones: [
-      { titulo: 'Idea central', texto: 'La Ley 6380 actualiza las reglas que rigen la constitución, el funcionamiento y la disolución de las sociedades comerciales en Paraguay, con el objetivo de hacer los trámites más claros y previsibles.' },
-      { titulo: 'Qué debe revisar un contador', puntos: ['Requisitos de constitución y de estatutos', 'Órganos sociales y sus competencias', 'Obligaciones de registro e información a socios'] },
+      { titulo: 'Cómo está organizada', puntos: ['Libro I: IRE, IDU, IRP e INR', 'Libro II: IVA e ISC', 'Libro III: disposiciones generales, por donde conviene empezar a leer'] },
+      { titulo: 'Orden de lectura', texto: 'Primero la ley, después el decreto de cada impuesto y al final las resoluciones generales. El decreto explica; no puede contradecir a la ley.' },
     ],
   },
   {
-    id: 'ley6380-tipos',
+    id: 'l6380-regimenes',
     categoria: CATEGORIAS.LEY_6380,
-    titulo: 'Ley 6380: Tipos de sociedades comerciales',
-    resumen: 'Cada tipo societario tiene reglas propias de responsabilidad, capital y administración. Elegir bien el tipo condiciona la gestión futura del negocio.',
+    titulo: 'Ley 6380: General, Simple o RESIMPLE',
+    resumen: 'El régimen del IRE depende del tipo de contribuyente y de sus ingresos del año anterior.',
     secciones: [
-      { titulo: 'Comparación básica', texto: 'La elección del tipo de sociedad define quién responde por las deudas, cómo se toman las decisiones y qué formalidades se deben cumplir.' },
-      { titulo: 'Aspectos que cambian según el tipo', puntos: ['Número y forma de los socios', 'Forma de representar el capital (cuotas o acciones)', 'Nivel de formalidad en asambleas y libros'] },
+      { titulo: 'Los tres regímenes', puntos: ['RESIMPLE: unipersonales hasta ₲ 80.000.000; cuota mensual de ₲ 20.000 a ₲ 80.000, que se paga por trimestre', 'Simple: unipersonales hasta ₲ 2.000.000.000 que no importan ni exportan', 'General: sociedades y el resto'] },
+      { titulo: 'Clave del Simple', texto: 'La renta es la menor entre la real y el 30 % de la facturación sin IVA. Sobre esa renta se aplica el 10 %.' },
     ],
   },
   {
-    id: 'ley6380-responsabilidad',
+    id: 'l6380-deducible',
     categoria: CATEGORIAS.LEY_6380,
-    titulo: 'Ley 6380: Responsabilidad limitada de los socios',
-    resumen: 'En las sociedades de responsabilidad limitada, el patrimonio personal del socio queda protegido de las deudas sociales, salvo excepciones previstas en la ley.',
+    titulo: 'Ley 6380: cuándo un gasto es deducible',
+    resumen: 'Cuatro condiciones que deben cumplirse juntas. Si falta una, el gasto suma a la renta.',
     secciones: [
-      { titulo: 'Principio', texto: 'El socio responde hasta el monto de su aporte. La sociedad tiene personalidad jurídica propia y sus deudas son, en principio, de la sociedad y no de sus socios.' },
-      { titulo: 'Cuándo se pierde el beneficio', puntos: ['Confusión entre el patrimonio personal y el social', 'Uso de la sociedad para fines fraudulentos', 'Incumplimiento de formalidades esenciales'] },
+      { titulo: 'Condiciones (art. 14)', puntos: ['Necesario para obtener y mantener la fuente', 'Erogación real', 'Documentado y con la retención hecha, si correspondía', 'Con autofactura, a precio no superior al de mercado'] },
+      { titulo: 'No deducibles', texto: 'El propio IRE, multas y recargos, gastos personales de socios, utilidades a reserva o capital y el IVA recuperable.' },
     ],
   },
   {
-    id: 'ley6380-capital',
+    id: 'l6380-uno',
     categoria: CATEGORIAS.LEY_6380,
-    titulo: 'Ley 6380: Capital social, aportes e integración',
-    resumen: 'El capital social es la cifra comprometida por los socios. Distinguir entre capital suscripto e integrado evita errores en el balance y en los registros.',
+    titulo: 'Ley 6380: el tope conjunto del 1 %',
+    resumen: 'Algunos gastos se deducen solo hasta el 1 % del ingreso bruto, todos sumados.',
     secciones: [
-      { titulo: 'Conceptos clave', puntos: ['Capital suscripto: lo que cada socio se compromete a aportar', 'Capital integrado: lo que efectivamente se ha aportado', 'Aportes en dinero, en bienes o en trabajo, según lo permitido'] },
-      { titulo: 'Impacto contable', texto: 'El capital suscripto no integrado se presenta como una cuenta de deducción dentro del patrimonio. Revisar que el libro de socios refleje los aportes reales.' },
+      { titulo: 'Qué entra en la suma', puntos: ['Remuneración del personal superior que es socio o accionista', 'Servicios de personas no contribuyentes de IRP o INR', 'Donaciones y gastos a favor del personal', 'Compras a contribuyentes del RESIMPLE'] },
+      { titulo: 'Ejemplo', texto: 'Con ingresos por 4.800 millones, el tope es 48. Si la suma llega a 215, son no deducibles 167 millones.' },
     ],
   },
   {
-    id: 'ley6380-asamblea',
+    id: 'l6380-perdidas',
     categoria: CATEGORIAS.LEY_6380,
-    titulo: 'Ley 6380: La asamblea de socios y sus decisiones',
-    resumen: 'La asamblea es el órgano donde los socios deciden los asuntos de mayor importancia. Sus decisiones deben tomarse con el quórum y las mayorías que exige la ley y el estatuto.',
+    titulo: 'Ley 6380: pérdidas fiscales y contables',
+    resumen: 'Son dos cuentas distintas. La fiscal baja el impuesto; la contable limita lo que se puede repartir.',
     secciones: [
-      { titulo: 'Competencias típicas', puntos: ['Aprobar los estados contables del ejercicio', 'Designar y remover administradores', 'Decidir sobre distribución de utilidades y aumentos de capital'] },
-      { titulo: 'Requisitos formales', texto: 'La convocatoria debe hacerse en la forma y plazo previstos. Las actas deben registrarse en el libro correspondiente y firmarse según lo dispuesto.' },
+      { titulo: 'Pérdida fiscal', puntos: ['Se arrastra hasta 5 ejercicios', 'Cada año se compensa hasta el 20 % de la renta neta'] },
+      { titulo: 'Pérdida contable', texto: 'Se absorbe con utilidades antes de distribuir (Ley 1034/83, art. 93). Que la asamblea absorba una pérdida no consume el saldo fiscal.' },
     ],
   },
   {
-    id: 'ley6380-administracion',
+    id: 'l6380-anticipos',
     categoria: CATEGORIAS.LEY_6380,
-    titulo: 'Ley 6380: Administración y responsabilidad de los administradores',
-    resumen: 'Quienes administran la sociedad actúan con diligencia y lealtad. Si incumplen sus deberes, pueden responder frente a la sociedad y terceros.',
+    titulo: 'Ley 6380: anticipos del IRE',
+    resumen: 'Cuatro cuotas a cuenta del ejercicio en curso, según el promedio de tres ejercicios (RG 123/2022).',
     secciones: [
-      { titulo: 'Deberes del administrador', puntos: ['Diligencia en la gestión del negocio', 'Lealtad: no usar la sociedad en beneficio propio', 'Información completa y veraz a los socios'] },
-      { titulo: 'Recomendación práctica', texto: 'Documente las decisiones importantes en actas y mantenga separados los fondos de la sociedad de los personales.' },
+      { titulo: 'El cálculo', puntos: ['Promedio del impuesto de 3 ejercicios: un ejercicio sin declarar cuenta como cero', 'Solo si el promedio supera ₲ 10.000.000', 'Menos las retenciones del último ejercicio y el saldo a favor', 'Cuota: 25 %'] },
+      { titulo: 'Cuándo', texto: 'Con cierre en diciembre: mayo, julio, septiembre y noviembre en el General; abril, junio, agosto y octubre en el Simple.' },
     ],
   },
   {
-    id: 'ley6380-libros',
+    id: 'l6380-idu',
     categoria: CATEGORIAS.LEY_6380,
-    titulo: 'Ley 6380: Libros societarios obligatorios',
-    resumen: 'Los libros sociales dejan constancia de la vida de la sociedad. Mantenerlos al día es una obligación y una protección frente a controversias.',
+    titulo: 'Ley 6380: cuándo nace el IDU',
+    resumen: 'El impuesto a los dividendos es del 8 % para residentes y del 15 % para no residentes.',
     secciones: [
-      { titulo: 'Libros habituales', puntos: ['Libro de actas de asambleas', 'Libro de actas de administración', 'Libro de registro de socios o accionistas'] },
-      { titulo: 'Buena práctica', texto: 'Registre cada decisión en el momento en que se toma, con fecha y firmas. Un libro atrasado genera dudas sobre la validez de las decisiones.' },
+      { titulo: 'Presunciones de distribución', puntos: ['Préstamos al dueño, socio o accionista', 'Faltante de caja mayor al 10 % del saldo del balance', 'Retiros o uso personal sin contraprestación'] },
+      { titulo: 'Operativa', texto: 'Obligación 726: el comprobante se emite en Marangatu y se paga hasta el día 13 del mes siguiente. La declaración informativa vence en el sexto mes tras el cierre.' },
     ],
   },
   {
-    id: 'ley6380-transferencia',
+    id: 'l6380-irp',
     categoria: CATEGORIAS.LEY_6380,
-    titulo: 'Ley 6380: Transferencia de cuotas y acciones',
-    resumen: 'Vender una participación societaria implica cumplir formalidades y, muchas veces, respetar restricciones que el estatuto establece.',
+    titulo: 'Ley 6380: el IRP no se apaga solo',
+    resumen: 'Quien ya está inscripto en servicios personales presenta aunque el año no llegue a ₲ 80.000.000.',
     secciones: [
-      { titulo: 'Puntos a verificar', puntos: ['Restricciones previstas en el estatuto', 'Forma escrita y registro de la transferencia', 'Actualización del libro de socios'] },
-      { titulo: 'Efecto', texto: 'Hasta que la transferencia quede registrada y notificada a la sociedad, el nuevo titular puede no ser oponible frente a ella.' },
+      { titulo: 'Tasas', puntos: ['8 % hasta ₲ 50.000.000', '9 % hasta ₲ 150.000.000', '10 % sobre lo que exceda'] },
+      { titulo: 'El cese', texto: 'Con dos ejercicios seguidos sin superar los ₲ 80.000.000 se puede presentar la declaración con carácter de cese (Decreto 3184/2019, art. 62).' },
     ],
   },
   {
-    id: 'ley6380-preferencia',
+    id: 'l6380-rgc',
     categoria: CATEGORIAS.LEY_6380,
-    titulo: 'Ley 6380: Derecho de preferencia en aumentos de capital',
-    resumen: 'Cuando la sociedad aumenta su capital, los socios actuales suelen tener preferencia para suscribir las nuevas participaciones y mantener su porcentaje.',
+    titulo: 'Ley 6380: ganancias de capital',
+    resumen: 'El IRP-RGC grava al 8 % ventas de bienes, alquileres y otras rentas del capital.',
     secciones: [
-      { titulo: 'Qué protege', texto: 'Evita que la participación de un socio se diluya sin que tenga la oportunidad de mantener su proporción.' },
-      { titulo: 'Plazos y forma', texto: 'La ley y el estatuto fijan el plazo para ejercer la preferencia. Si el socio no responde dentro del plazo, la oferta puede pasar a los demás socios o a terceros.' },
+      { titulo: 'La base, siempre la menor', puntos: ['Venta de bienes: renta real o 30 % del precio', 'Alquileres: renta real o 50 % del precio'] },
+      { titulo: 'El IVA de la venta', texto: 'Inmueble de persona física: 5 % sobre el 30 % del precio. Rodado con crédito usado: 10 % sobre el 30 %.' },
     ],
   },
   {
-    id: 'ley6380-disolucion',
+    id: 'l6380-rg90',
     categoria: CATEGORIAS.LEY_6380,
-    titulo: 'Ley 6380: Disolución y liquidación de una sociedad',
-    resumen: 'Una sociedad se disuelve por causas previstas en la ley o en el estatuto y luego pasa a liquidación, donde se pagan deudas antes de repartir el remanente.',
+    titulo: 'RG 90: qué se carga y qué se obtiene',
+    resumen: 'Las facturas electrónicas y virtuales no se importan: se obtienen en Marangatu y se imputan.',
     secciones: [
-      { titulo: 'Causas habituales', puntos: ['Vencimiento del plazo de duración', 'Decisión de los socios', 'Pérdida grave del capital, según la ley'] },
-      { titulo: 'Orden de la liquidación', texto: 'Primero se cobran los créditos, luego se pagan las deudas y, solo al final, se reparte el saldo entre los socios según su participación.' },
+      { titulo: 'Plazos (texto de la RG 12/2024)', puntos: ['955 mensual: mes subsiguiente al período', '956 anual: segundo mes tras el cierre', 'Sin movimiento también se confirma'] },
+      { titulo: 'Imputación', texto: 'Cada comprobante va al menos a un impuesto que el contribuyente tenga activo en esa fecha.' },
     ],
   },
   {
-    id: 'ley6380-registro',
+    id: 'l6380-sifen',
     categoria: CATEGORIAS.LEY_6380,
-    titulo: 'Ley 6380: Inscripción en el Registro Público',
-    resumen: 'La inscripción da publicidad a los actos societarios y es el paso que hace oponible la sociedad y sus cambios frente a terceros.',
+    titulo: 'Factura electrónica: a quién le toca',
+    resumen: 'La DNIT incorpora contribuyentes por grupos. La RG 52/2026 sumó los grupos 19 a 24.',
     secciones: [
-      { titulo: 'Qué se inscribe', puntos: ['Constitución y estatutos', 'Modificaciones de capital y de administración', 'Disolución y cambios de domicilio'] },
-      { titulo: 'Importante', texto: 'Antes de presentar cualquier documento, verifique en la fuente oficial los requisitos vigentes, ya que los trámites pueden actualizarse.' },
+      { titulo: 'Fechas', puntos: ['Grupo 21: 1 de diciembre de 2026', 'Grupo 22: 2 de marzo de 2027', 'Grupo 23: 1 de junio de 2027', 'Grupo 24: 1 de septiembre de 2027'] },
+      { titulo: 'Antes de la fecha', texto: 'Firma electrónica, sistema de facturación propio o gratuito y baja de los preimpresos que sobren.' },
+    ],
+  },
+  {
+    id: 'l6380-rg49',
+    categoria: CATEGORIAS.LEY_6380,
+    titulo: 'RG 49/2026: utilidades y reservas en las notas',
+    resumen: 'Las notas a los estados financieros deben mostrar de dónde salen y a dónde van las utilidades.',
+    secciones: [
+      { titulo: 'Qué exige', puntos: ['Conciliación de utilidades acumuladas', 'Utilidades susceptibles de distribución y su destino', 'Movimiento, objeto y origen de cada reserva'] },
+      { titulo: 'Consejo', texto: 'Arme un cuadro por ejercicio con el acta de cada decisión. La suma de destinos tiene que dar la utilidad.' },
+    ],
+  },
+  {
+    id: 'l6380-cripto',
+    categoria: CATEGORIAS.LEY_6380,
+    titulo: 'RG 47/2026: informar criptoactivos',
+    resumen: 'Nueva declaración informativa anual para quien opere más de US$ 5.000 al año.',
+    secciones: [
+      { titulo: 'A quién alcanza', puntos: ['Residentes que operan en plataformas del exterior o sin intermediario', 'Plataformas que operan en el país'] },
+      { titulo: 'Cuándo', texto: 'Obligación 959. La primera declaración, por 2026, se presenta en marzo de 2027.' },
+    ],
+  },
+
+  // ───────── Laboral ─────────
+  {
+    id: 'lab-libro',
+    categoria: CATEGORIAS.LABORAL,
+    titulo: 'Libro de Información Laboral digital',
+    resumen: 'El REOP reemplaza a los libros en papel desde el ejercicio 2025 (Resolución MTESS 462/2026).',
+    secciones: [
+      { titulo: 'Cómo funciona', puntos: ['Se arma con lo comunicado: salarios, vacaciones, aguinaldo, permisos', 'Sin la liquidación de salarios del mes no se puede confirmar', 'Se rectifica hasta 30 días corridos después de confirmar'] },
+      { titulo: 'Plazo y multa', texto: 'Confirmación hasta el último día hábil de marzo. Multa de 10, 20 o 30 jornales según haya hasta 30, hasta 50 o más trabajadores.' },
+    ],
+  },
+  {
+    id: 'lab-reop',
+    categoria: CATEGORIAS.LABORAL,
+    titulo: 'REOP: comunicar a tiempo',
+    resumen: 'La liquidación de cada mes se comunica en el segundo mes siguiente, según la terminación del número patronal.',
+    secciones: [
+      { titulo: 'Multa por trabajador', puntos: ['Hasta 30 días de atraso: 1 jornal', 'De 31 a 45 días: 2 jornales', 'Desde 46 días: 3 jornales'] },
+      { titulo: 'Antes de liquidar', texto: 'Cargue primero reposos, permisos y vacaciones del mes: cambian los días trabajados.' },
+    ],
+  },
+  {
+    id: 'lab-aguinaldo',
+    categoria: CATEGORIAS.LABORAL,
+    titulo: 'Aguinaldo: qué suma y qué no',
+    resumen: 'Es la doceava parte de lo remunerativo del año y se paga hasta el 31 de diciembre.',
+    secciones: [
+      { titulo: 'No suma', puntos: ['Bonificación familiar', 'Viáticos con rendición de cuentas', 'Indemnizaciones', 'Premios extraordinarios sin habitualidad'] },
+      { titulo: 'Regla práctica', texto: 'Si remunera el trabajo y es habitual, integra el aguinaldo. Salario, horas extras y comisiones siempre suman.' },
+    ],
+  },
+  {
+    id: 'lab-liquidacion',
+    categoria: CATEGORIAS.LABORAL,
+    titulo: 'Liquidación final: los conceptos',
+    resumen: 'Lo que se paga depende de la causa de salida y de la antigüedad.',
+    secciones: [
+      { titulo: 'Preaviso (art. 87)', puntos: ['Hasta 1 año: 30 días', 'Hasta 5 años: 45 días', 'Hasta 10 años: 60 días', 'Más de 10 años: 90 días'] },
+      { titulo: 'Indemnización (art. 91)', texto: 'Quince salarios diarios por año o fracción mayor a seis meses. Solo en despido injustificado o retiro justificado.' },
+    ],
+  },
+
+  // ───────── Sociedades ─────────
+  {
+    id: 'soc-utilidad',
+    categoria: CATEGORIAS.SOCIEDADES,
+    titulo: 'De la utilidad contable a la distribuible',
+    resumen: 'La última línea del Estado de Resultados no es lo que se puede repartir.',
+    secciones: [
+      { titulo: 'El camino', puntos: ['Utilidad después del IRE', 'Menos la reserva legal: 5 %, hasta el 20 % del capital', 'Menos las pérdidas acumuladas', 'Menos las reservas que decida la asamblea'] },
+      { titulo: 'Capitalizar', texto: 'No paga IDU. Una reducción de capital posterior se trata como distribución.' },
+    ],
+  },
+  {
+    id: 'soc-asamblea',
+    categoria: CATEGORIAS.SOCIEDADES,
+    titulo: 'Asamblea ordinaria: antes y después',
+    resumen: 'Se celebra dentro del cuarto mes tras el cierre y deja rastro en varios organismos.',
+    secciones: [
+      { titulo: 'Después de la asamblea', puntos: ['Acta firmada y libro de asistencia', 'Comunicación asamblearia', 'Actualización de estructura jurídica y beneficiario final', 'Declaración informativa del IDU'] },
+      { titulo: 'Quién recibe la comunicación', texto: 'Las EAS, por el SUACE; las SA y SRL, por la dirección de personas jurídicas del MEF en el sistema SIARA.' },
     ],
   },
 

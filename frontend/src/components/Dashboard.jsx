@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import axios from 'axios'
-import { CheckSquare, Target, CreditCard, FileText, Truck, TrendingUp, DollarSign, Users, Scale, Calculator, BookOpen, Wallet, Building2, LineChart, LogOut, Menu, ArrowRight, ArrowUpRight, Play, Download, RotateCcw, Plus, Check, X, Landmark, ArrowLeftRight, KeyRound, BarChart3, Briefcase, NotebookPen } from 'lucide-react'
+import { CheckSquare, Target, CreditCard, FileText, Truck, TrendingUp, DollarSign, Users, Scale, Calculator, BookOpen, Wallet, Building2, LineChart, LogOut, Menu, ArrowRight, ArrowUpRight, Play, Download, RotateCcw, Plus, Check, X, Landmark, ArrowLeftRight, KeyRound, BarChart3, Briefcase, NotebookPen, CalendarClock } from 'lucide-react'
 import { Button, Card, CardBody, CardHeader, Input, Spinner, Chip, Table, TableHeader, TableColumn, TableBody, TableRow, TableCell, Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, useDisclosure } from '@heroui/react'
 import HeroCharts from './HeroCharts'
 import ChangePassword from './ChangePassword'
@@ -21,6 +21,7 @@ import Historial from './Historial'
 import MiCuenta from './MiCuenta'
 import GuardarEnNube from './GuardarEnNube'
 import NotasReuniones from './NotasReuniones'
+import Vencimientos from './Vencimientos'
 import NotificacionesCampana from './NotificacionesCampana'
 import Contabilidad, { VISTAS_CONTABLES } from './contable/Contabilidad'
 import { soloIrp } from '../services/irp'
@@ -245,6 +246,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     leccion: 'Lección del Día',
     todo: contribuyente ? 'Tareas de la semana' : 'Tareas del Día',
     metas: 'Metas y Objetivos',
+    vencimientos: 'Vencimientos',
     notas: 'Notas y Reuniones',
     rg90: 'Conciliación Registro de Comprobantes - RG 90/2021',
     'rg90-results': 'Resultados de Conciliación',
@@ -265,6 +267,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     leccion: 'Agenda',
     todo: contribuyente ? 'Agenda del cliente' : 'Agenda',
     metas: contribuyente ? 'Agenda del cliente' : 'Agenda',
+    vencimientos: contribuyente ? 'Agenda del cliente' : 'Agenda',
     notas: 'Agenda del cliente',
     rg90: 'Conciliación', 'rg90-results': 'Conciliación', bancaria: 'Conciliación',
     'importar-documentos': 'Conciliación', 'control-pagos': 'Conciliación',
@@ -278,6 +281,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
 
   const accesos = [
     { id: 'seleccionar', title: 'Clientes', desc: 'Elegí un contribuyente y entrá a su espacio de trabajo', icon: Briefcase, sym: '→', destacado: true },
+    { id: 'vencimientos', title: 'Vencimientos', desc: 'Qué vence, cuándo y de qué cliente', icon: CalendarClock, sym: '=' },
     { id: 'leccion', title: 'Lección del Día', desc: 'Una nota de estudio contable por día hábil', icon: BookOpen, sym: '+' },
     { id: 'todo', title: 'Tareas del Día', desc: 'Tus tareas de hoy y del resto de la semana', icon: CheckSquare, sym: '+' },
     { id: 'metas', title: 'Metas y Objetivos', desc: 'Objetivos con fecha, estrategia y avance', icon: Target, sym: '%' },
@@ -321,6 +325,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     {
       group: 'Agenda del cliente',
       items: [
+        { id: 'vencimientos', title: 'Vencimientos', desc: 'Declaraciones, pagos y comunicaciones de este cliente', icon: CalendarClock, sym: '=' },
         { id: 'todo', title: 'Tareas de la semana', desc: 'Lo que agendaste para este cliente en tu semana', icon: CheckSquare, sym: '+' },
         { id: 'metas', title: 'Metas y Objetivos', desc: 'Objetivos propios de este cliente', icon: Target, sym: '%' },
         { id: 'notas', title: 'Notas y Reuniones', desc: 'Conversaciones, minutas y acuerdos', icon: NotebookPen, sym: '=' }
@@ -757,6 +762,10 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
 
             {view === 'todo' && (
               <TodoDelDia key={contribuyente?.clienteId ?? 'personal'} cliente={contribuyente} />
+            )}
+
+            {view === 'vencimientos' && (
+              <Vencimientos key={contribuyente?.clienteId ?? 'cartera'} cliente={contribuyente} />
             )}
 
             {view === 'metas' && (

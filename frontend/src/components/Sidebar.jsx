@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Home, BookOpen, BarChart3, Wallet, Calculator, Building2, TrendingUp, LineChart, CreditCard, Sun, Moon, LogOut, CheckSquare, Target, FileText, Users, Briefcase, ArrowLeftRight, History, Pin, PanelLeft, PanelLeftClose, X, NotebookPen } from 'lucide-react'
+import { Home, BookOpen, BarChart3, Wallet, Calculator, Building2, TrendingUp, LineChart, CreditCard, Sun, Moon, LogOut, CheckSquare, Target, FileText, Users, Briefcase, ArrowLeftRight, History, Pin, PanelLeft, PanelLeftClose, X, NotebookPen, CalendarClock } from 'lucide-react'
 import { moduloDisponible } from '../services/informes'
 import '../styles/Sidebar.css'
 
@@ -67,6 +67,7 @@ function Sidebar({ currentView, onNavigate, user, onLogout, isOpen = false, onCl
   const agenda = {
     label: 'Agenda',
     items: [
+      { id: 'vencimientos', label: 'Vencimientos', icon: CalendarClock },
       { id: 'leccion', label: 'Lección del Día', icon: BookOpen },
       { id: 'todo', label: 'Tareas del Día', icon: CheckSquare },
       { id: 'metas', label: 'Metas y Objetivos', icon: Target }
@@ -95,6 +96,7 @@ function Sidebar({ currentView, onNavigate, user, onLogout, isOpen = false, onCl
         {
           label: 'Agenda del cliente',
           items: [
+            { id: 'vencimientos', label: 'Vencimientos', icon: CalendarClock },
             { id: 'todo', label: 'Tareas de la semana', icon: CheckSquare },
             { id: 'metas', label: 'Metas y Objetivos', icon: Target },
             { id: 'notas', label: 'Notas y Reuniones', icon: NotebookPen }
