@@ -121,6 +121,7 @@ const MENUS = [
           { id: 'ct-rg55-compra', label: 'Compras y egresos' }
         ]
       },
+      { id: 'ct-f145', label: 'Formulario 145 · planilla rectificativa', hint: 'facturas rectificativas en Excel' },
       {
         label: 'Informes Auxiliares',
         items: [
