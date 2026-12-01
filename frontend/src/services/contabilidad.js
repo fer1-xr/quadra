@@ -384,6 +384,8 @@ export const lineasDe = (doc) => {
 
   if (TIPOS_FISCALES.includes(doc.tipo)) {
     const x = totalesDe(doc)
+    // egreso que no se imputa al IVA (IRP): el IVA no es crédito fiscal, va al gasto
+    if (t.lado === 'compra' && doc.imputaA && !doc.imputa?.iva) Object.assign(x, { base10: x.g10, base5: x.g5, iva10: 0, iva5: 0 })
     const neto = x.base10 + x.base5 + x.ex
     const cuenta = doc.cuenta || t.cuenta
     const contra = contrapartida(doc, t.lado)

@@ -9,6 +9,7 @@ import {
   TIPOS, TIPOS_FISCALES, CTA, totalesDe, n0, nivelDe, compararCodigos, armarDiario, armarMayor,
   saldoPersona, facturasPendientes, cuadroActivo, CATEGORIAS_ACTIVO, MESES, montoCancelado
 } from './contabilidad.js'
+import { conHerencia, etiquetaConcepto, etiquetaDoc, enLibroIva, subtipoDe } from './irp.js'
 
 /* ── catálogo de libros ─────────────────────────────────────── */
 
@@ -132,14 +133,15 @@ export const librosObligatorios = (contribuyente) => {
 }
 
 /** Libro de Ingresos y Egresos: comprobantes fiscales del ejercicio, NC con signo negativo */
-export const ingresosEgresos = (docs, ejercicio) => docs
+export const ingresosEgresos = (docs, ejercicio) => conHerencia(docs)
   .filter((d) => TIPOS_FISCALES.includes(d.tipo) && String(d.fecha || '').startsWith(String(ejercicio)))
   .sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || (a.numero || '').localeCompare(b.numero || ''))
   .map((d) => {
     const t = TIPOS[d.tipo]
     const monto = t.signo * totalesDe(d).total
     return {
-      id: d.id, fecha: d.fecha, tipo: d.tipo, label: t.label, numero: d.numero, ruc: d.personaRuc, nombre: d.personaNombre,
+      id: d.id, fecha: d.fecha, tipo: d.tipo, label: subtipoDe(d).id === 'factura' ? t.label : etiquetaDoc(d), numero: d.numero, ruc: d.personaRuc, nombre: d.personaNombre,
+      concepto: d.imputaA === 'capital' ? 'Ganancia de capital' : d.imputaA === 'iva' ? 'Solo IVA' : d.imputaA === 'ninguno' || d.imputa?.ninguno ? 'No imputa' : etiquetaConcepto(d),
       ingreso: t.lado === 'venta' ? monto : 0,
       egreso: t.lado === 'compra' ? monto : 0
     }
@@ -268,6 +270,7 @@ export const liquidacionIVA = (docs, ejercicio, saldoInicial = 0) => {
     const m = meses[Number(d.fecha.slice(5, 7)) - 1]
     if (!m) return
     if (TIPOS_FISCALES.includes(d.tipo)) {
+      if (!enLibroIva(d)) return
       const t = TIPOS[d.tipo]
       const x = totalesDe(d)
       if (t.lado === 'venta') { m.df10 += t.signo * x.iva10; m.df5 += t.signo * x.iva5 } else { m.cf10 += t.signo * x.iva10; m.cf5 += t.signo * x.iva5 }

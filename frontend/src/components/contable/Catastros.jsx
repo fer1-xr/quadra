@@ -5,6 +5,7 @@ import { useContable } from './ContableContext'
 import { Errores, Vacio } from './ui'
 import CampoDnit from '../CampoDnit'
 import { rucDnitExacto } from '../../services/rucDnit'
+import { PARENTESCOS } from '../../services/irp'
 import {
   analizarRuc, dvRuc, nivelDe, padreDe, compararCodigos, naturaleza, TIPOS_TIMBRADO, timbradoValido,
   timbradoVigente, fechaCorta, hoyISO, lineasDe, armarDiario
@@ -439,3 +440,100 @@ export function Timbrados() {
   )
 }
 
+/* ── dependientes (IRP) ─────────────────────────────────────── */
+
+export function Dependientes() {
+  const { dependientes, comprobantes } = useContable()
+  const [form, setForm] = useState(null)
+  const [errores, setErrores] = useState([])
+  const usos = useMemo(() => {
+    const m = new Map()
+    comprobantes.items.forEach((d) => { if (d.comprador) m.set(d.comprador, (m.get(d.comprador) || 0) + 1) })
+    return m
+  }, [comprobantes.items])
+  const lista = [...dependientes.items].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+  const set = (c) => { setForm((f) => ({ ...f, ...c })); setErrores([]) }
+
+  const guardar = (e) => {
+    e.preventDefault()
+    const ci = String(form.ci || '').replace(/[^\dA-Za-z-]/g, '')
+    const errs = []
+    if (!ci) errs.push('Indicá la cédula de identidad.')
+    if (!form.nombre.trim()) errs.push('Escribí el nombre.')
+    if (dependientes.items.some((p) => p.ci === ci && p.id !== form.id)) errs.push(`La cédula ${ci} ya está cargada.`)
+    if (errs.length) { setErrores(errs); return }
+    dependientes.guardar({ ...form, ci, nombre: form.nombre.trim() })
+    setForm(null)
+  }
+  const eliminar = (p) => {
+    const n = usos.get(p.id)
+    if (window.confirm(n ? `${p.nombre} figura como comprador en ${n} ${n === 1 ? 'egreso' : 'egresos'}. ¿Eliminar igual?` : `¿Eliminar a ${p.nombre}?`)) dependientes.eliminar(p.id)
+  }
+
+  return (
+    <div className="q-sheet q-sheet--wide ct-sheet">
+      <PageHead title="Dependientes" lede="Familiares a cargo del contribuyente. Aparecen como comprador al cargar un egreso del IRP." status={dependientes.status} />
+      <div className="ct-toolbar">
+        <div className="ct-toolbar__end">
+          {!form && <button type="button" className="q-btn q-btn--primary" onClick={() => { setForm({ ci: '', nombre: '', parentesco: PARENTESCOS[0] }); setErrores([]) }}><Plus size={16} strokeWidth={1.8} /> Nuevo dependiente</button>}
+        </div>
+      </div>
+
+      {form && (
+        <form className="q-card ct-form" onSubmit={guardar} noValidate>
+          <div className="ct-form__head">
+            <h2 className="ct-form__title">{form.id ? 'Editar dependiente' : 'Nuevo dependiente'}</h2>
+            <button type="button" className="q-ghost-icon" onClick={() => setForm(null)} aria-label="Cerrar formulario"><X size={18} strokeWidth={1.7} /></button>
+          </div>
+          <div className="ct-grid">
+            <div className="q-field">
+              <label className="q-label" htmlFor="dp-ci">C.I.</label>
+              <input id="dp-ci" className="q-input q-input--num" value={form.ci} autoFocus onChange={(e) => set({ ci: e.target.value })} />
+            </div>
+            <div className="q-field ct-span-2">
+              <label className="q-label" htmlFor="dp-nom">Nombre</label>
+              <input id="dp-nom" className="q-input" value={form.nombre} onChange={(e) => set({ nombre: e.target.value })} />
+            </div>
+            <div className="q-field">
+              <label className="q-label" htmlFor="dp-par">Parentesco</label>
+              <select id="dp-par" className="q-input ct-select" value={form.parentesco} onChange={(e) => set({ parentesco: e.target.value })}>
+                {PARENTESCOS.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </div>
+          </div>
+          <Errores lista={errores} />
+          <div className="ct-form__actions">
+            <button type="button" className="q-btn q-btn--line" onClick={() => setForm(null)}>Cancelar</button>
+            <button type="submit" className="q-btn q-btn--primary">Guardar</button>
+          </div>
+        </form>
+      )}
+
+      {!lista.length ? (
+        <Vacio titulo="Sin dependientes">Cargá a los familiares a cargo para registrar sus gastos a nombre de quien compró.</Vacio>
+      ) : (
+        <div className="q-card ct-card">
+          <div className="ct-tabla-wrap">
+            <table className="q-table ct-tabla">
+              <thead><tr><th>C.I.</th><th>Nombre</th><th>Parentesco</th><th className="ct-der">Egresos</th><th /></tr></thead>
+              <tbody>
+                {lista.map((p) => (
+                  <tr key={p.id}>
+                    <td className="ct-mono">{p.ci}</td>
+                    <td className="ct-nombre">{p.nombre}</td>
+                    <td>{p.parentesco}</td>
+                    <td className="ct-num">{usos.get(p.id) || 0}</td>
+                    <td>
+                      <button type="button" className="ct-icon" onClick={() => { setForm({ ...p }); setErrores([]) }} aria-label={`Editar a ${p.nombre}`}><Pencil size={14} strokeWidth={1.8} /></button>
+                      <button type="button" className="ct-icon ct-icon--del" onClick={() => eliminar(p)} aria-label={`Eliminar a ${p.nombre}`}><X size={14} strokeWidth={1.8} /></button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

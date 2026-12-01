@@ -1,12 +1,13 @@
 import React from 'react'
-import { ContableProvider } from './ContableContext'
+import { ContableProvider, useContable } from './ContableContext'
+import { soloIrp } from '../../services/irp'
 import RegistroFiscal from './Comprobantes'
 import AsientosManuales from './AsientosManuales'
 import NotasCredito from './NotasCredito'
 import Retenciones from './Retenciones'
 import Recibos from './Recibos'
 import { LibroDiario, LibroMayor } from './Libros'
-import { Personas, PlanCuentas, Timbrados } from './Catastros'
+import { Personas, PlanCuentas, Timbrados, Dependientes } from './Catastros'
 import { ActivosFijos, RevaluoDepreciacion, BienesRegistro } from './ActivosFijos'
 import { LibroInventario, EstadosContables, LibroIngresosEgresos } from './Informes'
 import InformeLibro from './InformeLibro'
@@ -59,6 +60,7 @@ export const VISTAS_CONTABLES = {
   'ct-activos': { titulo: 'Bienes del activo fijo', grupo: 'Catastros' },
   'ct-revaluo': { titulo: 'Cuadro de depreciación', grupo: 'Catastros' },
   'ct-bienes': { titulo: 'Bienes de activo fijo', grupo: 'Catastros' },
+  'ct-dependientes': { titulo: 'Dependientes', grupo: 'Catastros' },
   'ct-personas': { titulo: 'Personas', grupo: 'Catastros' },
   'ct-plan': { titulo: 'Plan de cuentas', grupo: 'Catastros' },
   'ct-timbrados': { titulo: 'Timbrados', grupo: 'Catastros' },
@@ -76,11 +78,13 @@ export const VISTAS_CONTABLES = {
 }
 
 function Vista({ vista }) {
+  const { contribuyente } = useContable()
+  const irp = soloIrp(contribuyente)
   switch (vista) {
     case 'ct-libro-compras':
-      return <RegistroFiscal key={vista} libro titulo="Libro Compras" lede="Facturas, notas de débito y notas de crédito de tus proveedores, con el crédito fiscal liquidado. Cada carga genera su asiento en el Diario." tipos={['compra', 'nd-compra', 'nc-compra']} />
+      return <RegistroFiscal key={vista} libro titulo={irp ? 'Egresos' : 'Libro Compras'} lede="Facturas, notas de débito y notas de crédito de tus proveedores, con el crédito fiscal liquidado. Cada carga genera su asiento en el Diario." tipos={['compra', 'nd-compra', 'nc-compra']} />
     case 'ct-libro-ventas':
-      return <RegistroFiscal key={vista} libro titulo="Libro Ventas" lede="Facturas, notas de débito y notas de crédito emitidas a tus clientes, con el débito fiscal liquidado. Cada carga genera su asiento en el Diario." tipos={['venta', 'nd-venta', 'nc-venta']} />
+      return <RegistroFiscal key={vista} libro titulo={irp ? 'Ingresos' : 'Libro Ventas'} lede="Facturas, notas de débito y notas de crédito emitidas a tus clientes, con el débito fiscal liquidado. Cada carga genera su asiento en el Diario." tipos={['venta', 'nd-venta', 'nc-venta']} />
     case 'ct-nc-compra':
       return <NotasCredito key={vista} tipo="nc-compra" />
     case 'ct-nc-venta':
@@ -123,6 +127,7 @@ function Vista({ vista }) {
     case 'ct-activos': return <ActivosFijos />
     case 'ct-revaluo': return <RevaluoDepreciacion />
     case 'ct-bienes': return <BienesRegistro />
+    case 'ct-dependientes': return <Dependientes />
     case 'ct-personas': return <Personas />
     case 'ct-plan': return <PlanCuentas />
     case 'ct-timbrados': return <Timbrados />

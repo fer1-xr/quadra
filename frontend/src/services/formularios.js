@@ -12,6 +12,9 @@
  */
 import { totalesDe, n0, TIPOS, TIPOS_FISCALES } from './contabilidad.js'
 import { saldosAl, saldosJerarquicos } from './informes.js'
+import {
+  imputaIva, destinoIrp, importeRenta, conHerencia, conceptoIrpDe, casillaEgreso, casillasIngreso
+} from './irp.js'
 
 /* ── catálogo ───────────────────────────────────────────────── */
 
@@ -655,14 +658,12 @@ const sumaC = (v, nums) => nums.reduce((t, k) => t + n0(v[k]), 0)
 
 /* Los importados de Marangatu traen a qué impuesto se imputan; los cargados a mano cuentan para todos. */
 const esVenta = (d) => TIPOS[d.tipo]?.lado === 'venta'
-const imputaIva = (d) => esVenta(d) || d.imputa?.iva !== false
 const imputaIre = (d) => {
   const i = d.imputa
   if (!i) return true
-  if (esVenta(d)) return !(i.irp === true && i.ire === false)
+  if (esVenta(d)) return d.imputaA ? Boolean(i.ire) : !(i.irp === true && i.ire === false)
   return i.ire !== false && !i.ninguno
 }
-const imputaIrp = (d) => !d.imputa || (Boolean(d.imputa.irp) && !d.imputa.ninguno)
 
 /** retenciones de renta sufridas en el año; las de quien tiene IRE e IRP van al IRE */
 const retencionesRenta = (docs, y, impuestos, irp) => {
@@ -685,9 +686,9 @@ const iva120Mes = (docs, man) => {
   const gasto = (id) => (d) => imputaIva(d) && d.gasto === id
   // el «discriminado» toma el crédito según la tasa de cada importe: es crédito directo
   const directo = (d) => imputaIva(d) && !['indistinto', 'exonerado'].includes(d.gasto)
-  const v = sumar(docs, VENTAS)
+  const v = sumar(docs, VENTAS, imputaIva)
   const ncRec = sumar(docs, ['nc-compra'], imputaIva)
-  const ncEmi = sumar(docs, ['nc-venta'])
+  const ncEmi = sumar(docs, ['nc-venta'], imputaIva)
   const c = sumar(docs, COMPRAS, directo)
   const ci = sumar(docs, COMPRAS, gasto('indistinto'))
   const ce = sumar(docs, COMPRAS, gasto('exonerado'))
@@ -725,7 +726,7 @@ const iva120Mes = (docs, man) => {
  */
 const cadena120 = (docs, hasta, manual) => {
   const porMes = new Map()
-  docs.forEach((d) => {
+  conHerencia(docs).forEach((d) => {
     if (!TIPOS_FISCALES.includes(d.tipo) && d.tipo !== 'ret-recibida') return
     const k = String(d.fecha || '').slice(0, 7)
     if (!/^\d{4}-\d{2}$/.test(k)) return
@@ -802,28 +803,50 @@ export const TRAMOS_IRP = [
   { casilla: 47, hasta: 150000000, tasa: 0.09 },
   { casilla: 48, hasta: Infinity, tasa: 0.10 }
 ]
-const TOPE_DONACIONES = 0.05
+export const TOPE_DONACIONES = 0.05
 const TOPE_PERDIDA = 0.2
 
-/** destino del egreso en el IRP-RSP (compras) y su casilla del 515 */
-export const EGRESOS_IRP = [
-  { id: 'actividad', label: 'De la actividad', casilla: 15 },
-  { id: 'personal', label: 'Personal o familiar, en el país', casilla: 16 },
-  { id: 'exterior', label: 'Salud o educación en el exterior', casilla: 17 },
-  { id: 'autovehiculo', label: 'Autovehículo (cada 3 años)', casilla: 18 },
-  { id: 'donacion', label: 'Cuotas, diezmos y donaciones', casilla: 21 },
-  { id: 'vivienda', label: 'Vivienda al contado (cada 5 años)', casilla: 23 }
-]
+/** importe con signo (las notas de crédito restan) */
+const conSigno = (d, conIva) => TIPOS[d.tipo].signo * importeRenta(d, conIva)
+/** comprobantes fiscales del año que van al 515 ('rsp') o al 516 ('rgc'), con las notas ya clasificadas */
+const docsIrp = (docs, y, impuestos, destino) => delAnio(conHerencia(docs), y)
+  .filter((d) => TIPOS_FISCALES.includes(d.tipo) && !d.anulado && destinoIrp(d, impuestos) === destino)
+
+/** casillas 10 a 13 y 15 a 23 del 515 que salen de los comprobantes */
+export const casillas515 = ({ docs, ejercicio, conIva, impuestos }) => {
+  const x = { 10: 0, 11: 0, 12: 0, 13: 0, 15: 0, 16: 0, 17: 0, 18: 0, 19: 0, 20: 0, 21: 0, 23: 0 }
+  let sinConcepto = 0
+  let noDeducen = 0
+  docsIrp(docs, ejercicio, impuestos, 'rsp').forEach((d) => {
+    const m = conSigno(d, conIva)
+    if (esVenta(d)) {
+      const { gravado, exonerado } = casillasIngreso(d)
+      const ng = exonerado ? TIPOS[d.tipo].signo * n0(d.noGravado) : 0
+      if (exonerado) x[exonerado] += ng
+      if (gravado) x[gravado] += m - ng
+      return
+    }
+    const c = casillaEgreso(d)
+    if (c) x[c] += m
+    else noDeducen += 1
+    if (!conceptoIrpDe(d)) sinConcepto += m
+  })
+  Object.keys(x).forEach((k) => { x[k] = Math.max(x[k], 0) })
+  return { x, sinConcepto: Math.max(sinConcepto, 0), noDeducen }
+}
 
 function form515({ docs, ejercicio, conIva, impuestos, manual }) {
   const man = manualDe('ct-form-515', manual, String(ejercicio))
-  const del = delAnio(docs, ejercicio)
-  const x = { 12: Math.max(ingresos(del, conIva, imputaIrp), 0) }
-  EGRESOS_IRP.forEach(({ id, casilla }) => {
-    x[casilla] = Math.max(egresos(del, conIva, (d) => imputaIrp(d) && (d.egresoIrp || 'actividad') === id), 0)
+  const auto = casillas515({ docs, ejercicio, conIva, impuestos })
+  const x = auto.x
+  // lo que se carga a mano en 16 y 18 ya está entre las compras: sale de las que no tienen concepto
+  let libre = auto.sinConcepto
+  ;[16, 18].forEach((k) => {
+    if (man[k] === undefined) return
+    const pasa = Math.min(man[k] - x[k], libre)
+    x[15] = Math.max(x[15] - pasa, 0)
+    libre -= pasa
   })
-  // lo que se carga a mano en 16 y 18 ya está entre las compras: sale de las de la actividad
-  ;[16, 18].forEach((k) => { if (man[k] !== undefined) x[15] = Math.max(x[15] + x[k] - man[k], 0) })
   x[41] = retencionesRenta(docs, ejercicio, impuestos, true)
   Object.assign(x, man)
   x[14] = n0(x[12]) + n0(x[13])
@@ -864,15 +887,48 @@ function form515({ docs, ejercicio, conIva, impuestos, manual }) {
 // la venta de bienes muebles solo tributa cuando las del año superan este importe
 const MINIMO_MUEBLES = 20000000
 
-function form516({ docs, ejercicio, conIva, manual }) {
-  const x = manualDe('ct-form-516', manual, String(ejercicio))
+export const RUBROS_CAPITAL = [
+  { id: 1, label: 'Venta de bienes, acciones, cuotas y derechos' },
+  { id: 2, label: 'Arrendamiento y subarrendamiento de inmuebles' },
+  { id: 3, label: 'Rescate de acciones o cuotas partes' },
+  { id: 4, label: 'Otras rentas y ganancias del capital' }
+]
+
+/** incisos del 516 para distribuir un comprobante, con la casilla de la columna I (ingreso) o II (costo) */
+export const filasCapital = (lado) => ESTRUCTURAS['ct-form-516'].rubros.slice(0, lado === 'venta' ? 4 : 3).flatMap((r, i) => r.filas
+  .filter((f) => !f.total)
+  .map((f) => ({ rubro: i + 1, inc: f.inc, txt: f.txt, casilla: f.c[lado === 'venta' ? 0 : 1] })))
+
+/** importes del 516 que salen de la distribución de cada comprobante, y los que quedaron sin distribuir */
+export const casillas516 = ({ docs, ejercicio, impuestos }) => {
+  const x = {}
+  const pendientes = []
+  const del = docsIrp(docs, ejercicio, impuestos, 'rgc')
+  del.forEach((d) => {
+    const partes = Object.entries(d.distribucion || {}).filter(([, v]) => n0(v))
+    if (!partes.length) { pendientes.push(d); return }
+    // regalías con aprovechamiento parcial en el país: se consigna el 70%
+    partes.forEach(([c, v]) => { x[c] = n0(x[c]) + TIPOS[d.tipo].signo * Math.round(n0(v) * (Number(c) === 122 ? 0.7 : 1)) })
+  })
+  Object.keys(x).forEach((c) => { x[c] = Math.max(x[c], 0) })
+  // los bienes muebles entran solo si las ventas del año superan el mínimo
+  const muebles = sumaC(x, [10, 11, 12])
+  const bajoMinimo = muebles > 0 && muebles <= MINIMO_MUEBLES
+  if (bajoMinimo) [10, 11, 12, 24, 25, 26].forEach((c) => { delete x[c] })
+  return { x, pendientes, bajoMinimo, hay: del.length > pendientes.length }
+}
+
+function form516({ docs, ejercicio, conIva, impuestos, manual }) {
+  const man = manualDe('ct-form-516', manual, String(ejercicio))
+  const auto = casillas516({ docs, ejercicio, impuestos })
+  const x = { ...auto.x, ...man }
   const [r1, r2, r3] = ESTRUCTURAS['ct-form-516'].rubros.map((r) => r.filas.filter((f) => !f.total).map((f) => f.c))
   const operaciones = [...r1, ...r2, ...r3].flatMap((c) => c.slice(0, 2))
-  // sin operaciones cargadas a mano, lo registrado en Quadra se toma como venta de bienes muebles
-  if (!operaciones.some((c) => x[c] !== undefined)) {
-    const del = delAnio(docs, ejercicio)
-    const venta = Math.max(ingresos(del, conIva, imputaIrp), 0)
-    const costo = Math.max(egresos(del, conIva, imputaIrp), 0)
+  // sin operaciones distribuidas ni cargadas a mano, lo registrado se toma como venta de bienes muebles
+  if (!auto.hay && !operaciones.some((c) => x[c] !== undefined)) {
+    const suma = (lado) => Math.max(auto.pendientes.filter((d) => TIPOS[d.tipo].lado === lado).reduce((t, d) => t + conSigno(d, conIva), 0), 0)
+    const venta = suma('venta')
+    const costo = suma('compra')
     if (venta > MINIMO_MUEBLES) {
       const real = venta - costo
       const fila = real <= 0 ? r1[2] : Math.round(venta * 0.3) < real ? r1[0] : r1[1]
@@ -1091,7 +1147,7 @@ export const calcularFormulario = (id, datos) => {
 }
 
 /** lo que conviene revisar antes de presentar */
-export const avisosFormulario = (id, x, { docs, ejercicio, mes, manual, impuestos }) => {
+export const avisosFormulario = (id, x, { docs, ejercicio, mes, manual, impuestos, conIva }) => {
   const out = []
   const cargado = manual?.[periodoDe(id, ejercicio, mes)] || {}
   const falta = (c) => cargado[c] === undefined || cargado[c] === ''
@@ -1117,14 +1173,31 @@ export const avisosFormulario = (id, x, { docs, ejercicio, mes, manual, impuesto
     else if (x[11]) out.push('Los vencimientos contemplan los fines de semana, no los feriados.')
   }
   if (id === 'ct-form-515') {
-    if (!n0(x[16])) out.push('Todo figura como egreso de la actividad: marcá los personales en cada compra o cargá la casilla 16.')
+    const auto = casillas515({ docs, ejercicio, conIva, impuestos })
+    if (auto.sinConcepto > 0) out.push(`Hay ₲ ${Math.round(auto.sinConcepto).toLocaleString('es-PY')} en egresos sin concepto: se tomaron como de la actividad (casilla 15). Clasificalos en Egresos.`)
+    if (falta(21) && auto.x[21] > n0(x[21])) out.push(`Las donaciones suman ₲ ${auto.x[21].toLocaleString('es-PY')}: se deducen hasta el 5% de los ingresos gravados.`)
+    if (auto.noDeducen) out.push(`${auto.noDeducen} ${auto.noDeducen === 1 ? 'egreso' : 'egresos'} en acciones o colocaciones de dinero: el instructivo del 515 no los menciona, así que se registran sin deducirse.`)
     if (falta(41) && (impuestos || []).some((i) => i.startsWith('ire'))) out.push('El cliente también tiene IRE: las retenciones de renta se descuentan ahí, salvo que cargues la casilla 41.')
     out.push('Se toman todas las facturas del año. El IRP grava lo cobrado: revisá las de crédito pendientes.')
   }
-  if (id === 'ct-form-516' && nada) {
-    out.push(x[129]
-      ? 'Lo registrado se tomó como una sola venta de bienes muebles. Si son alquileres, acciones o varias operaciones, cargalas en sus casillas.'
-      : 'Las ventas de bienes muebles no superan ₲ 20.000.000 o no dieron renta. Los alquileres, acciones y cuotas se cargan en sus casillas.')
+  if (id === 'ct-form-516') {
+    const auto = casillas516({ docs, ejercicio, impuestos })
+    if (!auto.hay && nada) {
+      out.push(x[129]
+        ? 'Lo registrado se tomó como una sola venta de bienes muebles. Distribuí cada comprobante en su inciso o cargá las casillas.'
+        : 'Las ventas de bienes muebles no superan ₲ 20.000.000 o no dieron renta. Los alquileres, acciones y cuotas se distribuyen en cada comprobante.')
+    }
+    if ((auto.hay || !nada) && auto.pendientes.length) out.push(`${auto.pendientes.length} ${auto.pendientes.length === 1 ? 'comprobante' : 'comprobantes'} de ganancia de capital sin distribuir: no suman en el formulario.`)
+    if (auto.bajoMinimo) out.push('Las ventas de bienes muebles no superan ₲ 20.000.000 en el año: no se incluyen.')
+    // cada operación va al inciso del método que dio menos renta
+    ESTRUCTURAS['ct-form-516'].rubros.slice(0, 2).forEach((r, n) => r.filas.filter((f) => !f.total).forEach((f, i) => {
+      const [a, b] = f.c
+      if (!n0(x[a]) && !n0(x[b])) return
+      const real = Math.max(n0(x[a]) - n0(x[b]), 0)
+      const presunta = Math.round(n0(x[a]) * (n ? 0.5 : 0.3))
+      const toca = n0(x[a]) <= n0(x[b]) ? 2 : presunta < real ? 0 : 1
+      if (i % 3 !== toca) out.push(`Casilla ${a}: por los importes corresponde el inciso ${['de renta presunta', 'de renta real con ganancia', 'de renta real sin ganancia'][toca]} (casilla ${r.filas[i - (i % 3) + toca].c[0]}). Revisalo operación por operación.`)
+    }))
   }
   return out
 }

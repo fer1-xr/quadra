@@ -12,13 +12,19 @@ import { Buscador } from './AsientosManuales'
 import { rucDnitExacto } from '../../services/rucDnit'
 import { buscarTimbradoConocido } from '../../services/timbradosConocidos'
 import { API_BASE_URL, authHeaders } from '../../services/api'
+import { consultarSifen, leerXmlSifen } from '../../services/sifen'
 import {
   TIPOS, CTA, totalesDe, lineasDe, gs, fechaCorta, hoyISO, formatearNumero, numeroValido, timbradoValido,
   siguienteNumero, timbradoVigente, analizarRuc, n0, MESES, leerCDC, formatearCDC, fechaRapida, dvRuc,
   TIPOS_GASTO, etiquetaGasto
 } from '../../services/contabilidad'
 import { leerLibro } from '../../services/importarLibro'
-import { EGRESOS_IRP } from '../../services/formularios'
+import { filasCapital, RUBROS_CAPITAL } from '../../services/formularios'
+import { librosObligatorios } from '../../services/informes'
+import {
+  cargaIrp, imputacionesPara, imputacionDefecto, imputacionDe, marcasDe, destinoIrp, SUBTIPOS, subtipoDe, etiquetaDoc, IDENTIFICACIONES,
+  EGRESOS, INGRESOS, conceptoPorId, conceptoIrpDe, etiquetaConcepto, casillaEgreso, casillasIngreso, sinClasificar, hayDistribucion, alertasEgreso
+} from '../../services/irp'
 import '../../styles/LibroIVA.css'
 
 /* ── constantes ─────────────────────────────────────────────── */
@@ -42,6 +48,7 @@ const CARACTER = [
   { id: 'original', label: 'Original' },
   { id: 'rectificativa', label: 'Rectificativa' }
 ]
+
 const etiquetaCaracter = (d) => (d.caracter || d.formulario145) === 'rectificativa' ? 'Rectificativa' : 'Original'
 
 // consulta pública de la DNIT (pide RUC, timbrado y captcha: la completa el usuario)
@@ -78,21 +85,49 @@ const formVacio = (tipo, fecha = '') => ({
   asociado: '',
   concepto: '',
   caracter: 'original',
-  gasto: 'directo',
-  egresoIrp: 'actividad'
+  gasto: 'directo'
 })
 
-const formDesdeDoc = (d) => {
+/** campos propios del IRP para un comprobante nuevo del contribuyente */
+const camposIrp = (contribuyente) => ({
+  imputaA: imputacionDefecto(contribuyente),
+  subtipo: 'factura',
+  conceptoIrp: '',
+  destinoIrp: 'personal',
+  comprador: '',
+  personaIdTipo: 'ruc',
+  noGravado: '',
+  otroDoc: '',
+  nroCuenta: '',
+  institucion: '',
+  rubroCapital: 1,
+  distribucion: {}
+})
+
+const formDesdeDoc = (d, contribuyente) => {
   const orig = d.montosOrig
+  const irp = cargaIrp(contribuyente)
+  const imps = contribuyente.impuestos || []
+  // de un comprobante sin imputar no se supone nada que cambie a dónde iba
+  const irpDe = irp ? {
+    ...camposIrp(contribuyente),
+    ...d,
+    imputaA: imputacionDe(d, imps) || imputacionDefecto(contribuyente),
+    conceptoIrp: conceptoIrpDe(d),
+    rubroCapital: d.rubroCapital || 1,
+    distribucion: { ...(d.distribucion || {}) }
+  } : d
+  const ng = irp ? n0(d.noGravado) : 0
   return {
     ...formVacio(d.tipo, d.fecha),
-    ...d,
+    ...irpDe,
     fechaTxt: fechaCorta(d.fecha),
     moneda: d.moneda || 'PYG',
     cambio: d.cambio || 1,
     g10: orig ? orig.g10 : d.gravada10,
     g5: orig ? orig.g5 : d.gravada5,
-    ex: orig ? orig.ex : d.exenta,
+    ex: orig ? orig.ex : n0(d.exenta) - ng,
+    ...(irp ? { noGravado: orig ? orig.noGravado || '' : ng || '' } : {}),
     imputaciones: (d.imputaciones || []).map((i) => ({ ...i, key: nuevaKey() })),
     cuentaPago: d.cuentaPago || CTA.CAJA
   }
@@ -104,10 +139,12 @@ const aDoc = (f) => {
   const conv = (v) => Math.round(n0(v) * tc)
   return {
     ...f,
-    numero: formatearNumero(f.numero),
+    numero: subtipoDe(f).timbrado ? formatearNumero(f.numero) : String(f.numero || '').trim(),
     gravada10: conv(f.g10),
     gravada5: conv(f.g5),
-    exenta: conv(f.ex),
+    // lo no gravado por el IRP (aguinaldo, jubilación…) es parte del total
+    exenta: conv(f.ex) + conv(f.noGravado),
+    ...(f.noGravado !== undefined ? { noGravado: conv(f.noGravado) } : {}),
     imputaciones: f.imputaciones.map(({ key, ...i }) => ({ ...i, monto: n0(i.monto) }))
   }
 }
@@ -115,7 +152,7 @@ const aDoc = (f) => {
 /* ── ventana de carga ───────────────────────────────────────── */
 
 function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
-  const { comprobantes, timbrados, personas, imputables, nombreCuenta, ejercicio, contribuyente, quienTimbro } = useContable()
+  const { comprobantes, timbrados, personas, imputables, nombreCuenta, ejercicio, contribuyente, quienTimbro, dependientes } = useContable()
   const [f, setF] = useState(inicial)
   const [tab, setTab] = useState('encabezado')
   const [errores, setErrores] = useState([])
@@ -125,6 +162,11 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
   const [personaNueva, setPersonaNueva] = useState(false)
   // proveedor completado a partir del timbrado (lo que se aprendió de otras cargas)
   const [porTimbrado, setPorTimbrado] = useState(null)
+  // factura traída por CDC o XML: { estado: 'cargando' | 'ok' | 'aviso', texto, avisos }
+  const [sifen, setSifen] = useState(null)
+  // pedido vigente: una respuesta que llega tarde no pisa otra factura
+  const pedidoSifen = useRef(0)
+  const archivoXml = useRef(null)
   const panel = useRef(null)
   const primerCampo = useRef(null)
 
@@ -133,9 +175,23 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
   const quien = esCompra ? 'Proveedor' : 'Cliente'
   const set = (c) => { setF((x) => ({ ...x, ...c })); setErrores([]) }
 
-  const doc = aDoc(f)
+  /* carga del IRP: imputación, respaldo, concepto y distribución */
+  const irp = cargaIrp(contribuyente)
+  const impuestos = contribuyente.impuestos || []
+  // sin Libro Diario obligatorio no se muestran cuentas ni asiento
+  const conAsiento = !irp || librosObligatorios(contribuyente).includes('ct-diario')
+  const esFactura = f.tipo === 'compra' || f.tipo === 'venta'
+  const sub = irp && esFactura ? subtipoDe(f) : subtipoDe({})
+  const marcas = irp ? marcasDe(f.imputaA, impuestos) : null
+  const llevaIva = !irp || Boolean(marcas?.iva)
+  const esRsp = irp && String(f.imputaA).startsWith('irp')
+  const esCapital = irp && f.imputaA === 'capital'
+  const conRuc = !irp || !f.personaIdTipo || f.personaIdTipo === 'ruc'
+
+  const doc = irp ? { ...aDoc(f), imputa: marcas } : aDoc(f)
   const x = totalesDe(doc)
-  const neto = x.base10 + x.base5 + x.ex
+  // el IVA de un egreso que no se imputa al IVA es parte del gasto
+  const neto = esCompra && !llevaIva ? x.total : x.base10 + x.base5 + x.ex
   const lineas = lineasDe(doc)
   const otros = comprobantes.items.filter((d) => d.id !== f.id)
 
@@ -143,7 +199,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
 
   // avisos en vivo
   const repetido = f.numero && f.personaRuc
-    ? otros.find((d) => d.tipo === f.tipo && d.numero === formatearNumero(f.numero) && d.personaRuc === f.personaRuc)
+    ? otros.find((d) => d.tipo === f.tipo && d.numero === doc.numero && d.personaRuc === f.personaRuc)
     : null
   const timbradoDeOtro = esCompra && timbradoValido(f.timbrado) && f.personaRuc
     ? otros.find((d) => TIPOS[d.tipo]?.lado === 'compra' && d.timbrado === f.timbrado && d.personaRuc && d.personaRuc !== f.personaRuc)
@@ -158,7 +214,24 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     .concat(f.personaRuc && f.personaNombre && !personas.items.some((p) => p.ruc === f.personaRuc)
       ? [{ value: f.personaRuc, code: f.personaRuc, text: f.personaNombre, label: `${f.personaRuc} · ${f.personaNombre}`, search: `${f.personaRuc} ${f.personaNombre}`, extra: 'nuevo' }]
       : []), [personas.items, esCompra, f.personaRuc, f.personaNombre])
-  const conIrp = (contribuyente.impuestos || []).some((i) => i === 'irp' || i === 'irp_rsp')
+  const concepto = conceptoPorId(f.conceptoIrp, t.lado)
+  const casillaTxt = !esRsp || !concepto ? '' : esCompra
+    ? (casillaEgreso(f) ? `Casilla ${casillaEgreso(f)} del Formulario 515.` : 'Se registra y no se deduce.')
+    : (casillasIngreso(f).gravado ? `Casilla ${casillasIngreso(f).gravado} del Formulario 515${casillasIngreso(f).exonerado ? ` (lo no gravado, en la ${casillasIngreso(f).exonerado})` : ''}.` : '')
+  const alertasIrp = esRsp && esCompra ? alertasEgreso(f, otros) : []
+  const distribuido = Object.values(f.distribucion || {}).reduce((s, v) => s + n0(v), 0)
+  const ponerSubtipo = (id) => {
+    const s = SUBTIPOS[f.tipo].find((o) => o.id === id)
+    const soloDirecta = s.soloIrp && impuestos.some((i) => i === 'irp' || i === 'irp_rsp') ? { imputaA: 'irp' } : {}
+    set({
+      subtipo: id,
+      ...soloDirecta,
+      ...(s.concepto ? { conceptoIrp: s.concepto } : {}),
+      ...(!s.timbrado ? { timbrado: '', cdc: '' } : {}),
+      ...(!s.timbrado && f.timbrado ? { numero: '' } : {}),
+      ...(s.unico && (n0(f.g10) || n0(f.g5)) ? { ex: n0(f.g10) + n0(f.g5) + n0(f.ex), g10: '', g5: '' } : {})
+    })
+  }
   const opcionesCuenta = useMemo(() => imputables.map((c) => ({
     value: c.codigo, code: c.codigo, text: c.nombre, label: `${c.codigo} · ${c.nombre}`, search: `${c.codigo} ${c.nombre}`
   })), [imputables])
@@ -198,6 +271,14 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     if (esCompra && !base.timbrado && previo.timbrado) { c.timbrado = previo.timbrado; c.tipoTimbrado = previo.tipoTimbrado || c.tipoTimbrado; usados.push('timbrado') }
     if (previo.cuenta && base.cuenta === TIPOS[base.tipo].cuenta) { c.cuenta = previo.cuenta; usados.push('cuenta') }
     if (previo.condicion) { c.condicion = previo.condicion; c.cuentaPago = previo.cuentaPago || CTA.CAJA; usados.push('condición') }
+    // en IRP, el mismo proveedor suele ser el mismo concepto
+    if (irp && !base.conceptoIrp && conceptoIrpDe(previo) && String(base.imputaA).startsWith('irp')) {
+      c.conceptoIrp = conceptoIrpDe(previo)
+      c.destinoIrp = previo.destinoIrp || 'personal'
+      c.comprador = previo.comprador || ''
+      if (previo.imputaA?.startsWith('irp') && subtipoDe(base).id === subtipoDe(previo).id) c.imputaA = previo.imputaA
+      usados.push('concepto')
+    }
     if (previo.moneda && previo.moneda !== 'PYG' && base.moneda === 'PYG') { c.moneda = previo.moneda; usados.push('moneda') }
     setSugerido(usados.length ? { fecha: previo.fecha, numero: previo.numero, usados } : null)
     return c
@@ -257,18 +338,119 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     setErrores([])
   }
 
+  const tipoSegun = (tipoDoc, previo) => {
+    const tp = { 'nota-credito': esCompra ? 'nc-compra' : 'nc-venta', 'nota-debito': esCompra ? 'nd-compra' : 'nd-venta' }[tipoDoc] || (esCompra ? 'compra' : 'venta')
+    return !f.id && tipos.includes(tp) ? tp : previo
+  }
+
+  /** completa el formulario con los datos leídos del XML de la factura */
+  const aplicarFactura = (d) => {
+    const parte = esCompra ? d.emisor : d.receptor
+    const p = personas.items.find((x) => x.ruc === parte.ruc)
+    const avisos = [...(d.avisos || [])]
+    let { moneda, cambio } = d
+    let montos = [d.gravada10, d.gravada5, d.exenta]
+    if (!MONEDAS.some((m) => m.id === moneda)) {
+      avisos.push(`La factura está en ${moneda}, que Quadra no maneja: cargá los importes a mano.`)
+      moneda = 'PYG'; cambio = 1; montos = ['', '', '']
+    } else if (moneda !== 'PYG' && montos.some((m) => !Number.isInteger(m))) {
+      // los importes del formulario son enteros: con centavos se carga convertida para no perderlos
+      if (cambio) {
+        montos = montos.map((m) => Math.round(m * cambio))
+        avisos.push(`${moneda} ${d.total.toLocaleString('es-PY')} × ${cambio}: cargada en guaraníes para no perder los centavos.`)
+        moneda = 'PYG'; cambio = 1
+      } else {
+        montos = ['', '', '']
+        avisos.push('Los importes tienen centavos y falta el tipo de cambio: cargalos a mano.')
+      }
+    }
+    if (!parte.ruc) avisos.push('La factura no tiene RUC del cliente: completalo.')
+    setF((prev) => {
+      const tipo = tipoSegun(d.tipoDoc, prev.tipo)
+      const b = {
+        ...prev,
+        tipo,
+        cuenta: prev.cuenta === TIPOS[prev.tipo].cuenta ? TIPOS[tipo].cuenta : prev.cuenta,
+        personaRuc: parte.ruc || prev.personaRuc,
+        personaNombre: parte.ruc ? (p?.nombre || parte.nombre) : prev.personaNombre
+      }
+      return {
+        ...(parte.ruc ? recordar(parte.ruc, b) : b),
+        cdc: d.cdc,
+        tipoTimbrado: 'electronico',
+        timbrado: d.timbrado,
+        numero: d.numero,
+        fecha: d.fecha,
+        fechaTxt: fechaCorta(d.fecha),
+        condicion: d.condicion || b.condicion,
+        moneda,
+        cambio: cambio || '',
+        g10: montos[0],
+        g5: montos[1],
+        ex: montos[2],
+        imputaciones: [],
+        asociado: d.asociado || b.asociado,
+        concepto: b.concepto || d.concepto
+      }
+    })
+    timbradoEscrito.current = d.timbrado
+    setPersonaNueva(false)
+    setPorTimbrado(null)
+    setErrores([])
+    setCotizando('')
+    setSifen({
+      estado: 'ok',
+      texto: d.origen === 'sifen' ? 'Factura traída de SIFEN' : 'Factura leída del XML; no se verificó en SIFEN',
+      avisos
+    })
+    if (['lf-cdc', 'lf-nombre', 'lf-timbrado', 'lf-g10'].includes(document.activeElement?.id) || document.activeElement === document.body) {
+      setTimeout(() => document.getElementById('lf-cuenta')?.focus(), 0)
+    }
+  }
+
+  const traerDeSifen = async (cdc) => {
+    const id = ++pedidoSifen.current
+    setSifen({ estado: 'cargando', texto: 'Consultando SIFEN…', avisos: [] })
+    const r = await consultarSifen(cdc, contribuyente.clienteId, t.lado)
+    if (pedidoSifen.current !== id) return
+    if (r.error) {
+      setSifen({
+        estado: 'aviso',
+        texto: r.error.codigo === 'SIN_CERTIFICADO' ? 'SIFEN todavía no está conectado. Cargá el XML de la factura o completá el resto a mano.' : r.error.message,
+        avisos: []
+      })
+    } else if (r.data.cancelado) {
+      setSifen({ estado: 'aviso', texto: 'Esta factura figura cancelada en SIFEN: no corresponde cargarla.', avisos: [] })
+    } else aplicarFactura(r.data)
+  }
+
+  const cargarXml = async (archivo) => {
+    if (!archivo) return
+    const id = ++pedidoSifen.current
+    if (archivo.size > 2 * 1024 * 1024) { setSifen({ estado: 'aviso', texto: 'El archivo es demasiado grande para ser el XML de una factura.', avisos: [] }); return }
+    setSifen({ estado: 'cargando', texto: 'Leyendo el XML…', avisos: [] })
+    const xml = await archivo.text().catch(() => '')
+    const r = await leerXmlSifen(xml, contribuyente.clienteId, t.lado)
+    if (pedidoSifen.current !== id) return
+    if (r.error) setSifen({ estado: 'aviso', texto: r.error.message, avisos: [] })
+    else aplicarFactura(r.data)
+  }
+
   const aplicarCDC = (texto) => {
     const c = leerCDC(texto)
     if (!c) {
       if (String(texto).replace(/\D/g, '').length) setErrores(['El CDC tiene 44 dígitos. Copialo completo del KuDE o del correo de la factura.'])
       return false
     }
-    const tipoDoc = { 'nota-credito': esCompra ? 'nc-compra' : 'nc-venta', 'nota-debito': esCompra ? 'nd-compra' : 'nd-venta' }[c.tipoDoc] || (esCompra ? 'compra' : 'venta')
+    if (String(dvRuc(c.cdc.slice(0, 43))) !== c.cdc[43]) {
+      setErrores(['El dígito verificador del CDC no coincide. Revisá que esté bien copiado.'])
+      return false
+    }
     const p = personas.items.find((x) => x.ruc === c.ruc)
     setF((prev) => recordar(c.ruc, {
       ...prev,
       cdc: c.cdc,
-      tipo: tipos.includes(tipoDoc) ? tipoDoc : prev.tipo,
+      tipo: tipoSegun(c.tipoDoc, prev.tipo),
       tipoTimbrado: 'electronico',
       numero: c.numero,
       personaRuc: esCompra ? c.ruc : prev.personaRuc,
@@ -285,6 +467,14 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
       if (el && !el.value) el.focus()
       else document.getElementById('lf-g10')?.focus()
     }, 0)
+    // el nombre sale del padrón de la DNIT aunque SIFEN no responda
+    if (esCompra && !p) {
+      rucDnitExacto(c.ruc).then((r) => {
+        if (!r) return
+        setF((prev) => (prev.cdc === c.cdc && !prev.personaNombre ? { ...prev, personaNombre: r.nombre } : prev))
+      })
+    }
+    traerDeSifen(c.cdc)
     return true
   }
 
@@ -300,10 +490,10 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     set({ timbrado: numero, numero: tim ? siguienteNumero(tim, otros) : f.numero, tipoTimbrado: f.tipoTimbrado })
   }
   useEffect(() => {
-    if (!t.emitido || f.id || f.timbrado) return
+    if (!t.emitido || f.id || f.timbrado || !sub.timbrado) return
     const vig = misTimbrados.find((m) => timbradoVigente(m, f.fecha || hoyISO())) || misTimbrados[0]
     if (vig) elegirTimbradoPropio(vig.numero)
-  }, [f.tipo]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [f.tipo, f.subtipo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const traerCotizacion = async () => {
     if (f.moneda === 'PYG') return
@@ -331,9 +521,14 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     const errs = []
     if (!d.fecha) errs.push('Indicá la fecha (podés escribir solo el día, p. ej. «15»).')
     else if (!d.fecha.startsWith(String(ejercicio))) errs.push(`La fecha tiene que estar dentro del ejercicio ${ejercicio}.`)
-    if (!timbradoValido(d.timbrado)) errs.push('El timbrado tiene 8 dígitos.')
-    if (!numeroValido(d.numero)) errs.push('El número tiene el formato 001-001-0000001.')
-    if (!analizarRuc(d.personaRuc).formato) errs.push(`Indicá el RUC del ${quien.toLowerCase()}.`)
+    if (sub.timbrado && !timbradoValido(d.timbrado)) errs.push('El timbrado tiene 8 dígitos.')
+    if (sub.timbrado && !numeroValido(d.numero)) errs.push('El número tiene el formato 001-001-0000001.')
+    if (!sub.timbrado && !d.numero) errs.push('Indicá el número del comprobante.')
+    if (conRuc && !analizarRuc(d.personaRuc).formato) errs.push(`Indicá el RUC del ${quien.toLowerCase()}.`)
+    if (!conRuc && f.personaIdTipo !== 'innominado' && !String(d.personaRuc || '').trim()) errs.push(`Indicá el documento del ${quien.toLowerCase()}.`)
+    if (sub.otro && !String(f.otroDoc || '').trim()) errs.push('Indicá qué documento es.')
+    if (esRsp && esFactura && !concepto) errs.push(`Elegí el tipo de ${esCompra ? 'egreso' : 'ingreso'} para el IRP.`)
+    if (esCapital && esFactura && distribuido !== neto) errs.push(`La distribución en el Formulario 516 suma ₲ ${gs(distribuido)} y el importe sin IVA es ₲ ${gs(neto)}.`)
     if (!String(d.personaNombre || '').trim()) errs.push(`Escribí el nombre o razón social del ${quien.toLowerCase()}.`)
     if (!totalesDe(d).total) errs.push('Cargá al menos un importe: gravada 10%, gravada 5% o exenta.')
     if (f.moneda !== 'PYG' && !(Number(f.cambio) > 0)) errs.push('Indicá el tipo de cambio.')
@@ -342,28 +537,40 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     if (t.asociado && d.asociado && !numeroValido(formatearNumero(d.asociado))) errs.push('La factura asociada tiene el formato 001-001-0000001.')
     if (d.caracter === 'rectificativa' && !numeroValido(formatearNumero(d.asociado))) errs.push('Si es rectificativa, indicá la factura original que corrige (formato 001-001-0000001).')
     if (repetido) errs.push(`Ya está cargado: ${TIPOS[repetido.tipo].label.toLowerCase()} ${repetido.numero} del ${fechaCorta(repetido.fecha)}.`)
-    if (errs.length) { setErrores(errs); setTab('encabezado'); return }
+    if (errs.length) { setErrores(errs); setTab(errs.length === 1 && errs[0].startsWith('La distribución') ? 'distribucion' : 'encabezado'); return }
 
-    personas.asegurar(d.personaRuc, d.personaNombre.trim(), esCompra ? 'proveedor' : 'cliente')
+    if (conRuc) personas.asegurar(d.personaRuc, d.personaNombre.trim(), esCompra ? 'proveedor' : 'cliente')
     const { fechaTxt, g10, g5, ex, ...resto } = d
+    if (irp) {
+      Object.assign(resto, {
+        imputa: marcas,
+        timbrado: sub.timbrado ? resto.timbrado : '',
+        conceptoIrp: esRsp ? resto.conceptoIrp : '',
+        noGravado: esRsp && !esCompra ? resto.noGravado : 0,
+        distribucion: esCapital ? Object.fromEntries(Object.entries(f.distribucion || {}).filter(([, v]) => n0(v))) : {}
+      })
+      delete resto.egresoIrp
+    }
     comprobantes.guardar({
       ...resto,
       personaNombre: d.personaNombre.trim(),
       asociado: d.asociado ? formatearNumero(d.asociado) : '',
       cuentaPago: d.condicion === 'contado' ? d.cuentaPago : null,
-      montosOrig: f.moneda === 'PYG' ? null : { g10: n0(g10), g5: n0(g5), ex: n0(ex) },
+      montosOrig: f.moneda === 'PYG' ? null : { g10: n0(g10), g5: n0(g5), ex: n0(ex), ...(irp ? { noGravado: n0(f.noGravado) } : {}) },
       editadoEn: f.id ? new Date().toISOString() : null
     })
 
     if (!yNuevo) { onCerrar(true); return }
     // guardar y seguir: conserva tipo, fecha, moneda; en ventas también el timbrado
-    const base = { ...formVacio(f.tipo, f.fecha), moneda: f.moneda, cambio: f.cambio, tipoTimbrado: f.tipoTimbrado }
-    if (t.emitido && f.timbrado) {
+    const base = { ...formVacio(f.tipo, f.fecha), moneda: f.moneda, cambio: f.cambio, tipoTimbrado: f.tipoTimbrado, ...(irp ? { ...camposIrp(contribuyente), imputaA: f.imputaA, subtipo: f.subtipo, comprador: f.comprador, rubroCapital: f.rubroCapital } : {}) }
+    if (t.emitido && f.timbrado && sub.timbrado) {
       const tim = misTimbrados.find((m) => m.numero === f.timbrado)
       base.timbrado = f.timbrado
       base.numero = tim ? siguienteNumero(tim, [...otros, { ...resto }]) : ''
     }
     setF(base)
+    pedidoSifen.current++
+    setSifen(null)
     setCargados((n) => n + 1)
     setSugerido(null)
     setPersonaNueva(false)
@@ -377,8 +584,9 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     const onKey = (e) => {
       const k = e.key.toLowerCase()
       if (e.altKey && k === 'e') { e.preventDefault(); setTab('encabezado') }
-      if (e.altKey && k === 'd') { e.preventDefault(); setTab('debe') }
-      if (e.altKey && k === 'h') { e.preventDefault(); setTab('haber') }
+      if (e.altKey && k === 'i' && esCapital) { e.preventDefault(); setTab('distribucion') }
+      if (e.altKey && k === 'd' && conAsiento) { e.preventDefault(); setTab('debe') }
+      if (e.altKey && k === 'h' && conAsiento) { e.preventDefault(); setTab('haber') }
       if (e.altKey && k === 'r') { e.preventDefault(); setTab('registro') }
       if (e.altKey && k === 'g') { e.preventDefault(); guardar(false) }
       if (e.ctrlKey && k === 'enter') { e.preventDefault(); guardar(!f.id) }
@@ -392,8 +600,11 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
 
   const TABS = [
     { id: 'encabezado', label: 'Encabezado', tecla: 'E' },
-    { id: 'debe', label: 'Asiento Debe', tecla: 'D', n: lineas.filter((l) => l.debe).length },
-    { id: 'haber', label: 'Asiento Haber', tecla: 'H', n: lineas.filter((l) => l.haber).length },
+    ...(esCapital ? [{ id: 'distribucion', label: 'Distribución de importes', tecla: 'i', n: Object.values(f.distribucion || {}).filter((v) => n0(v)).length }] : []),
+    ...(conAsiento ? [
+      { id: 'debe', label: 'Asiento Debe', tecla: 'D', n: lineas.filter((l) => l.debe).length },
+      { id: 'haber', label: 'Asiento Haber', tecla: 'H', n: lineas.filter((l) => l.haber).length }
+    ] : []),
     { id: 'registro', label: 'Registro', tecla: 'R' }
   ]
   const conTecla = (tb) => {
@@ -401,6 +612,41 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     return <span>{tb.label.slice(0, i)}<u>{tb.tecla}</u>{tb.label.slice(i + 1)}</span>
   }
   const mon = MONEDAS.find((m) => m.id === f.moneda)
+
+  /* pestaña de distribución en el Formulario 516 (ganancia de capital) */
+  const pestDistribucion = () => {
+    const filas = filasCapital(t.lado).filter((r) => r.rubro === Number(f.rubroCapital))
+    const poner = (casilla, v) => set({ distribucion: { ...f.distribucion, [casilla]: v } })
+    return (
+      <div className="lf-asiento">
+        <div className="lf-dist__head">
+          <label className="q-field">
+            <span className="q-label">Rubro del Formulario 516</span>
+            <select className="q-input ct-select" value={f.rubroCapital} onChange={(e) => set({ rubroCapital: Number(e.target.value), distribucion: {} })}>
+              {RUBROS_CAPITAL.slice(0, esCompra ? 3 : 4).map((r) => <option key={r.id} value={r.id}>{r.id} · {r.label}</option>)}
+            </select>
+          </label>
+          <span className={`lf-reparto__estado ${distribuido === neto && neto ? 'is-ok' : 'is-err'}`}>{gs(distribuido)} / {gs(neto)} {llevaIva ? 'sin IVA' : ''}</span>
+        </div>
+        <table className="q-table ct-tabla ct-tabla--mini lf-dist">
+          <thead><tr><th>Inc.</th><th>Descripción</th><th>Casilla</th><th className="ct-der">{esCompra ? 'Costo' : 'Importe'}</th></tr></thead>
+          <tbody>
+            {filas.map((r) => (
+              <tr key={r.casilla}>
+                <td className="ct-mono">{r.rubro}.{r.inc}</td>
+                <td className="lf-dist__txt">{r.txt}</td>
+                <td className="ct-mono">{r.casilla}</td>
+                <td><div className="lf-dist__monto">
+                  <MontoInput value={f.distribucion?.[r.casilla] ?? ''} aria-label={`Importe en la casilla ${r.casilla}`} onChange={(v) => poner(r.casilla, v)} />
+                  {neto > distribuido && <button type="button" className="am-cuadrar" title="Poner lo que falta" onClick={() => poner(r.casilla, n0(f.distribucion?.[r.casilla]) + neto - distribuido)}><Wand2 size={13} strokeWidth={1.8} /><span className="sr-only">Poner lo que falta en la casilla {r.casilla}</span></button>}
+                </div></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
 
   /* pestaña de asiento (debe / haber) */
   const ladoAsiento = (lado) => {
@@ -483,7 +729,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
         <header className="am-modal__head">
           <div>
             {cargados > 0 && <p className="am-modal__eyebrow">{cargados} cargados</p>}
-            <h2 id="lf-titulo" className="am-modal__title">{f.id ? `Modificar ${t.label.toLowerCase()}` : `Registrar ${t.label.toLowerCase()}`}</h2>
+            <h2 id="lf-titulo" className="am-modal__title">{f.id ? 'Modificar' : 'Registrar'} {irp && esFactura ? (esCompra ? 'egreso' : 'ingreso') : t.label.toLowerCase()}</h2>
           </div>
           <button type="button" className="q-ghost-icon" onClick={() => onCerrar(cargados > 0)} aria-label="Cerrar"><X size={18} strokeWidth={1.7} /></button>
         </header>
@@ -501,7 +747,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
             <div className="lf-cab">
               <div className="lf-campos">
                 {/* CDC: pegar y listo */}
-                <div className="lf-cdc">
+                {sub.cdc && <div className="lf-cdc">
                   <label className="q-label" htmlFor="lf-cdc">CDC</label>
                   <div className="lf-cdc__row">
                     <ScanLine size={16} strokeWidth={1.8} aria-hidden="true" className="lf-cdc__ico" />
@@ -511,18 +757,33 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                       data-nav
                       onChange={(e) => {
                         const d = e.target.value.replace(/\D/g, '').slice(0, 44)
+                        if (d === f.cdc) return
+                        pedidoSifen.current++
+                        setSifen(null)
                         set({ cdc: d })
                         if (d.length === 44) aplicarCDC(d)
                       }}
                       onKeyDown={(e) => {
                         if (e.key !== 'Enter') return
                         e.preventDefault()
-                        if (!f.cdc || !aplicarCDC(f.cdc)) siguiente(e.currentTarget)
+                        // ya traída o en camino: Enter sólo avanza; si falló, vuelve a consultar
+                        if (!f.cdc || ['ok', 'cargando'].includes(sifen?.estado) || !aplicarCDC(f.cdc)) siguiente(e.currentTarget)
                       }}
                     />
                     {leerCDC(f.cdc) && <span className="lf-cdc__ok"><BadgeCheck size={15} strokeWidth={1.9} /> Leído</span>}
+                    <button type="button" className="q-btn q-btn--line lf-mini" onClick={() => archivoXml.current?.click()} disabled={sifen?.estado === 'cargando'}>
+                      <Upload size={14} strokeWidth={1.8} /> Cargar XML
+                    </button>
+                    <input ref={archivoXml} type="file" accept=".xml,text/xml,application/xml" hidden aria-label="XML de la factura electrónica"
+                      onChange={(e) => { const a = e.target.files?.[0]; e.target.value = ''; cargarXml(a) }} />
                   </div>
-                </div>
+                  {sifen && (
+                    <div className={`lf-sifen is-${sifen.estado}`} role="status">
+                      <span>{sifen.texto}</span>
+                      {sifen.avisos.map((a) => <small key={a}>{a}</small>)}
+                    </div>
+                  )}
+                </div>}
 
                 <div className="lf-grid">
                   <div className="q-field">
@@ -532,30 +793,86 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                       {tipos.map((id) => <option key={id} value={id}>{TIPOS[id].label}</option>)}
                     </select>
                   </div>
-                  <div className="q-field">
+                  {irp && esFactura && (
+                    <div className="q-field">
+                      <label className="q-label" htmlFor="lf-sub">Documento</label>
+                      <select id="lf-sub" className="q-input ct-select" value={sub.id} onChange={(e) => ponerSubtipo(e.target.value)} {...nav}>
+                        {SUBTIPOS[f.tipo].map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  {irp && (
+                    <div className="q-field">
+                      <label className="q-label" htmlFor="lf-imputa">Imputa a</label>
+                      <select id="lf-imputa" className="q-input ct-select" value={f.imputaA} onChange={(e) => set({ imputaA: e.target.value })} {...nav}>
+                        {imputacionesPara(impuestos).filter((o) => !sub.soloIrp || !o.id.includes('iva') || o.id === f.imputaA).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  {sub.timbrado && <div className="q-field">
                     <label className="q-label" htmlFor="lf-caracter">Carácter</label>
                     <select id="lf-caracter" className="q-input ct-select" value={f.caracter || 'original'} onChange={(e) => set({ caracter: e.target.value })} {...nav}>
                       {CARACTER.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                     </select>
-                  </div>
-                  {esCompra && (
+                  </div>}
+                  {irp && esCompra && (
                     <div className="q-field">
-                      <label className="q-label" htmlFor="lf-gasto" title={TIPOS_GASTO.find((g) => g.id === (f.gasto || 'directo'))?.ayuda}>Tipo de gasto</label>
+                      <label className="q-label" htmlFor="lf-comprador">Comprador</label>
+                      <select id="lf-comprador" className="q-input ct-select" value={f.comprador || ''} onChange={(e) => set({ comprador: e.target.value })} {...nav}>
+                        <option value="">El contribuyente</option>
+                        {dependientes.items.map((p) => <option key={p.id} value={p.id}>{p.nombre} · {p.parentesco}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  {esRsp && (
+                    <div className={`q-field ${esCompra && sub.timbrado ? 'lf-span-3' : 'lf-span-4'}`}>
+                      <label className="q-label" htmlFor="lf-concepto">Tipo de {esCompra ? 'egreso' : 'ingreso'}</label>
+                      <select id="lf-concepto" className="q-input ct-select" value={f.conceptoIrp || ''} onChange={(e) => set({ conceptoIrp: e.target.value })} {...nav}>
+                        <option value="">Elegí…</option>
+                        {esCompra
+                          ? EGRESOS.map((g) => <optgroup key={g.grupo} label={g.grupo}>{g.items.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)
+                          : INGRESOS.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
+                      </select>
+                      {concepto && <small className="ct-hint">{[casillaTxt, concepto.ayuda].filter(Boolean).join(' ')}</small>}
+                    </div>
+                  )}
+                  {esRsp && esCompra && concepto?.elige && (
+                    <div className="q-field lf-span-2">
+                      <label className="q-label" htmlFor="lf-destino">Destino</label>
+                      <select id="lf-destino" className="q-input ct-select" value={f.destinoIrp || 'personal'} onChange={(e) => set({ destinoIrp: e.target.value })} {...nav}>
+                        <option value="personal">Personal o familiar (casilla 16)</option>
+                        <option value="actividad">De la actividad gravada (casilla 15)</option>
+                      </select>
+                    </div>
+                  )}
+                  {sub.otro && (
+                    <div className="q-field lf-span-2">
+                      <label className="q-label" htmlFor="lf-otro">Qué documento es</label>
+                      <input id="lf-otro" className="q-input" value={f.otroDoc || ''} onChange={(e) => set({ otroDoc: e.target.value })} {...nav} />
+                    </div>
+                  )}
+                  {sub.cuenta && (
+                    <>
+                      <div className="q-field lf-span-2">
+                        <label className="q-label" htmlFor="lf-nrocta">Nro. de cuenta</label>
+                        <input id="lf-nrocta" className="q-input q-input--num" value={f.nroCuenta || ''} onChange={(e) => set({ nroCuenta: e.target.value })} {...nav} />
+                      </div>
+                      <div className="q-field lf-span-2">
+                        <label className="q-label" htmlFor="lf-inst">Institución</label>
+                        <input id="lf-inst" className="q-input" value={f.institucion || ''} onChange={(e) => set({ institucion: e.target.value })} {...nav} />
+                      </div>
+                    </>
+                  )}
+                  {esCompra && llevaIva && (
+                    <div className="q-field">
+                      <label className="q-label" htmlFor="lf-gasto" title={TIPOS_GASTO.find((g) => g.id === (f.gasto || 'directo'))?.ayuda}>{irp ? 'Formulario 120' : 'Tipo de gasto'}</label>
                       <select id="lf-gasto" className="q-input ct-select" value={f.gasto || 'directo'} onChange={(e) => set({ gasto: e.target.value })} {...nav}>
                         {TIPOS_GASTO.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
                       </select>
-                      <small className="ct-hint">{TIPOS_GASTO.find((g) => g.id === (f.gasto || 'directo'))?.ayuda}</small>
+                      {!irp && <small className="ct-hint">{TIPOS_GASTO.find((g) => g.id === (f.gasto || 'directo'))?.ayuda}</small>}
                     </div>
                   )}
-                  {esCompra && conIrp && (
-                    <div className="q-field">
-                      <label className="q-label" htmlFor="lf-egreso-irp">Egreso para el IRP</label>
-                      <select id="lf-egreso-irp" className="q-input ct-select" value={f.egresoIrp || 'actividad'} onChange={(e) => set({ egresoIrp: e.target.value })} {...nav}>
-                        {EGRESOS_IRP.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
-                      </select>
-                      <small className="ct-hint">Va a la casilla {EGRESOS_IRP.find((g) => g.id === (f.egresoIrp || 'actividad'))?.casilla} del Formulario 515.</small>
-                    </div>
-                  )}
+                  {sub.timbrado && <>
                   <div className="q-field">
                     <label className="q-label" htmlFor="lf-tt">Tipo timbrado</label>
                     <select id="lf-tt" className="q-input ct-select" value={f.tipoTimbrado} onChange={(e) => set({ tipoTimbrado: e.target.value })} {...nav}>
@@ -567,6 +884,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                     {t.emitido && misTimbrados.length > 0 ? (
                       <select id="lf-timbrado" className="q-input ct-select" value={f.timbrado} onChange={(e) => elegirTimbradoPropio(e.target.value)} {...nav}>
                         <option value="">Elegí…</option>
+                        {f.timbrado && !misTimbrados.some((m) => m.numero === f.timbrado) && <option value={f.timbrado}>{f.timbrado} · sin registrar</option>}
                         {misTimbrados.map((m) => <option key={m.id} value={m.numero}>{m.numero} · {m.establecimiento}-{m.punto}{timbradoVigente(m, f.fecha || hoyISO()) ? '' : ' (vencido)'}</option>)}
                       </select>
                     ) : (
@@ -579,14 +897,36 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                         }} {...nav} />
                     )}
                   </div>
+                  </>}
                   <div className="q-field">
-                    <label className="q-label" htmlFor="lf-numero">{f.tipo.startsWith('nc') ? 'Nota de crédito' : f.tipo.startsWith('nd') ? 'Nota de débito' : 'Factura'} Nº</label>
-                    <input id="lf-numero" className={`q-input q-input--num ${repetido ? 'is-invalid' : ''}`} value={f.numero} placeholder="001-001-0000001"
-                      onChange={(e) => set({ numero: e.target.value })} onBlur={() => set({ numero: formatearNumero(f.numero) })}
-                      data-nav onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); set({ numero: formatearNumero(f.numero) }); siguiente(e.currentTarget) } }} />
+                    <label className="q-label" htmlFor="lf-numero">{f.tipo.startsWith('nc') ? 'Nota de crédito' : f.tipo.startsWith('nd') ? 'Nota de débito' : sub.id === 'factura' ? 'Factura' : 'Comprobante'} Nº</label>
+                    <input id="lf-numero" className={`q-input q-input--num ${repetido ? 'is-invalid' : ''}`} value={f.numero} placeholder={sub.timbrado ? '001-001-0000001' : ''}
+                      onChange={(e) => set({ numero: e.target.value })} onBlur={() => set({ numero: doc.numero })}
+                      data-nav onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); set({ numero: doc.numero }); siguiente(e.currentTarget) } }} />
                   </div>
 
-                  <div className="q-field lf-span-3">
+                  {irp && (
+                    <div className="q-field">
+                      <label className="q-label" htmlFor="lf-idtipo">Identificación</label>
+                      <select id="lf-idtipo" className="q-input ct-select" value={f.personaIdTipo || 'ruc'} {...nav}
+                        onChange={(e) => { setPersonaNueva(false); setPorTimbrado(null); set({ personaIdTipo: e.target.value, personaRuc: e.target.value === 'innominado' ? 'X' : '', personaNombre: e.target.value === 'innominado' ? 'Sin nombre' : '' }) }}>
+                        {IDENTIFICACIONES.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                      </select>
+                    </div>
+                  )}
+                  {!conRuc && (
+                    <>
+                      <div className="q-field">
+                        <label className="q-label" htmlFor="lf-docid">Número</label>
+                        <input id="lf-docid" className="q-input q-input--num" value={f.personaRuc} disabled={f.personaIdTipo === 'innominado'} onChange={(e) => set({ personaRuc: e.target.value.trim() })} {...nav} />
+                      </div>
+                      <div className="q-field lf-span-2">
+                        <label className="q-label" htmlFor="lf-docnom">{quien}</label>
+                        <input id="lf-docnom" className="q-input" value={f.personaNombre} onChange={(e) => set({ personaNombre: e.target.value })} {...nav} />
+                      </div>
+                    </>
+                  )}
+                  {conRuc && <div className="q-field lf-span-3">
                     <label className="q-label" htmlFor="lf-persona">{quien}</label>
                     <Buscador
                       id="lf-persona"
@@ -612,7 +952,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                         {' '}<a href={DNIT_VALIDEZ} target="_blank" rel="noreferrer" className="ct-link">Verificar en la DNIT</a>
                       </small>
                     )}
-                  </div>
+                  </div>}
                   <div className="q-field">
                     <label className="q-label" htmlFor="lf-fecha">Fecha</label>
                     <input id="lf-fecha" className="q-input q-input--num" value={f.fechaTxt} placeholder="dd/mm/aaaa" autoComplete="off"
@@ -641,7 +981,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                       <span className={f.condicion === 'credito' ? 'is-on' : ''}>Crédito</span>
                     </button>
                   </div>
-                  {f.condicion === 'contado' ? (
+                  {!conAsiento ? null : f.condicion === 'contado' ? (
                     <div className="q-field">
                       <label className="q-label" htmlFor="lf-pago">{esCompra ? 'Pagado desde' : 'Cobrado en'}</label>
                       <select id="lf-pago" className="q-input ct-select" value={f.cuentaPago} onChange={(e) => set({ cuentaPago: e.target.value })} {...nav}>
@@ -667,6 +1007,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                     {cotizando && <small className="ct-hint">{cotizando}</small>}
                   </div>
 
+                  {!sub.unico && <>
                   <div className="q-field">
                     <label className="q-label" htmlFor="lf-g10">Grav. 10%</label>
                     <MontoInput id="lf-g10" value={f.g10} onChange={(v) => set({ g10: v })} {...nav} />
@@ -675,18 +1016,25 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                     <label className="q-label" htmlFor="lf-g5">Grav. 5%</label>
                     <MontoInput id="lf-g5" value={f.g5} onChange={(v) => set({ g5: v })} {...nav} />
                   </div>
+                  </>}
                   <div className="q-field">
-                    <label className="q-label" htmlFor="lf-ex">Exentas</label>
+                    <label className="q-label" htmlFor="lf-ex">{sub.unico ? (esRsp && !esCompra ? 'Ingreso gravado' : 'Importe') : 'Exentas'}</label>
                     <MontoInput id="lf-ex" value={f.ex} onChange={(v) => set({ ex: v })} {...nav} />
                   </div>
+                  {esRsp && !esCompra && casillasIngreso(f).exonerado && (
+                    <div className="q-field">
+                      <label className="q-label" htmlFor="lf-ng">No gravado por el IRP</label>
+                      <MontoInput id="lf-ng" value={f.noGravado ?? ''} onChange={(v) => set({ noGravado: v })} {...nav} />
+                    </div>
+                  )}
                   {(t.asociado || f.caracter === 'rectificativa') ? (
                     <div className="q-field">
                       <label className="q-label" htmlFor="lf-asoc">{t.asociado ? 'Factura asociada' : 'Factura original que rectifica'}</label>
                       <input id="lf-asoc" className="q-input q-input--num" value={f.asociado} placeholder="001-001-0000001" onChange={(e) => set({ asociado: e.target.value })} onBlur={() => set({ asociado: formatearNumero(f.asociado) })} {...nav} />
                     </div>
-                  ) : <div />}
+                  ) : irp ? null : <div />}
 
-                  <div className="q-field lf-span-2">
+                  {conAsiento && <div className="q-field lf-span-2">
                     <label className="q-label" htmlFor="lf-cuenta">Cuenta</label>
                     {f.imputaciones.length ? (
                       <button type="button" className="q-input lf-repartida" onClick={() => setTab(ladoNeto(f.tipo))} data-nav onKeyDown={alEnter}>
@@ -698,8 +1046,8 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                         onEnterVacio={() => siguiente(document.getElementById('lf-cuenta'))}
                         placeholder="Código o nombre" ariaLabel="Cuenta de imputación" inputProps={{ 'data-nav': true }} />
                     )}
-                  </div>
-                  <div className="q-field lf-span-2">
+                  </div>}
+                  <div className={`q-field ${conAsiento ? 'lf-span-2' : 'lf-span-4'}`}>
                     <label className="q-label" htmlFor="lf-obs">Observación</label>
                     <input id="lf-obs" className="q-input" value={f.concepto} onChange={(e) => set({ concepto: e.target.value })} {...nav} />
                   </div>
@@ -725,12 +1073,16 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                 {sugerido && (
                   <p className="lf-memoria"><Sparkles size={13} strokeWidth={1.8} aria-hidden="true" /> Datos de la factura {sugerido.numero}</p>
                 )}
+                {irp && esCompra && !llevaIva && x.iva10 + x.iva5 > 0 && <p className="lf-memoria">El IVA no es crédito fiscal: se suma al egreso.</p>}
+                {esCapital && neto > 0 && distribuido !== neto && <p className="lf-alerta"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> Falta distribuir ₲ {gs(neto - distribuido)} en el Formulario 516.</p>}
+                {alertasIrp.map((a) => <p key={a} className="lf-alerta"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> {a}</p>)}
                 {repetido && <p className="lf-alerta is-err"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> Ya cargaste este número el {fechaCorta(repetido.fecha)}.</p>}
                 {timbradoDeOtro && <p className="lf-alerta"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> El timbrado {f.timbrado} ya figura con otro RUC ({timbradoDeOtro.personaNombre}). Revisalo.</p>}
                 {f.fecha && !f.fecha.startsWith(String(ejercicio)) && <p className="lf-alerta is-err"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> La fecha está fuera del ejercicio {ejercicio}.</p>}
               </aside>
             </div>
           )}
+          {tab === 'distribucion' && esCapital && pestDistribucion()}
           {tab === 'debe' && ladoAsiento('debe')}
           {tab === 'haber' && ladoAsiento('haber')}
           {tab === 'registro' && <InfoCarga doc={f} />}
@@ -759,9 +1111,10 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
 const COLUMNAS = [
   { id: 'numero', label: 'Factura', valor: (r) => r.d.numero, cls: 'ct-mono' },
   { id: 'timbrado', label: 'Timbrado', valor: (r) => r.d.timbrado, cls: 'ct-mono' },
-  { id: 'tipo', label: 'Tipo', valor: (r) => TIPOS[r.d.tipo].corto },
+  { id: 'tipo', label: 'Tipo', valor: (r) => etiquetaDoc(r.d) },
   { id: 'caracter', label: 'Carácter', valor: (r) => etiquetaCaracter(r.d) },
   { id: 'gasto', label: 'Gasto', valor: (r) => (TIPOS[r.d.tipo].lado === 'compra' ? etiquetaGasto(r.d.gasto || 'directo') : '—') },
+  { id: 'concepto', label: 'Concepto IRP', valor: (r) => r.concepto },
   { id: 'fecha', label: 'Fecha', valor: (r) => r.d.fecha, cls: 'ct-mono' },
   { id: 'ruc', label: 'RUC', valor: (r) => r.d.personaRuc, cls: 'ct-mono' },
   { id: 'nombre', label: null, valor: (r) => r.d.personaNombre },
@@ -773,13 +1126,17 @@ const COLUMNAS = [
 ]
 
 export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
-  const { comprobantes, ejercicio, contribuyente, nombreCuenta, personas } = useContable()
+  const { comprobantes, ejercicio, contribuyente, personas } = useContable()
+  const irp = cargaIrp(contribuyente)
+  const impuestos = contribuyente.impuestos || []
   const lado = TIPOS[tipos[0]].lado
   const esCompra = lado === 'compra'
   const [mes, setMes] = useState(() => (String(new Date().getFullYear()) === String(ejercicio) ? mesActual() : ''))
   const [busca, setBusca] = useState('')
   const [orden, setOrden] = useState({ campo: 'fecha', dir: 1 })
   const [filtroTipo, setFiltroTipo] = useState('todos')
+  const [soloPendientes, setSoloPendientes] = useState(false)
+  const [masivo, setMasivo] = useState('')
   const [selId, setSelId] = useState(null)
   const [modal, setModal] = useState(null)
   const [aviso, setAviso] = useState(null)
@@ -790,12 +1147,33 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
   const filas = useMemo(() => comprobantes.items
     .filter((d) => tipos.includes(d.tipo) && String(d.fecha || '').startsWith(mes ? `${ejercicio}-${mes}` : String(ejercicio)))
     .filter((d) => filtroTipo === 'todos' || d.tipo.split('-')[0] === filtroTipo)
+    .filter((d) => !soloPendientes || sinClasificar(d, impuestos))
     .filter((d) => !q || normalizar(`${d.numero} ${d.timbrado} ${d.personaRuc} ${d.personaNombre} ${d.concepto || ''} ${d.cdc || ''}`).includes(q))
     .map((d) => {
       const s = TIPOS[d.tipo].signo
       const x = totalesDe(d)
-      return { d, s, x, iva: s * (x.iva10 + x.iva5), total: s * x.total }
-    }), [comprobantes.items, tipos, ejercicio, mes, q, filtroTipo])
+      const conIva = !irp || !d.imputaA || Boolean(d.imputa?.iva)
+      const dest = irp ? destinoIrp(d, impuestos) : null
+      const concepto = !irp ? '' : dest === 'rgc' ? (hayDistribucion(d) ? `Capital · cas. ${Object.keys(d.distribucion).join(', ')}` : 'Capital · sin distribuir')
+        : dest === 'rsp' ? etiquetaConcepto(d) : d.imputa?.ninguno ? 'No imputa' : d.imputa?.ire ? 'IRE' : 'Solo IVA'
+      return { d, s, x, concepto, iva: conIva ? s * (x.iva10 + x.iva5) : 0, total: s * x.total }
+    }), [comprobantes.items, tipos, ejercicio, mes, q, filtroTipo, soloPendientes, irp, contribuyente]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const cols = COLUMNAS.filter((c) => (c.id === 'concepto' ? irp : c.id === 'gasto' ? esCompra && !irp : c.id !== 'caracter' || !irp))
+  const pendientes = irp ? comprobantes.items.filter((d) => tipos.includes(d.tipo) && String(d.fecha || '').startsWith(mes ? `${ejercicio}-${mes}` : String(ejercicio)) && sinClasificar(d, impuestos)).length : 0
+  const clasificables = irp ? filas.filter((r) => sinClasificar(r.d, impuestos) && destinoIrp(r.d, impuestos) === 'rsp') : []
+  const clasificar = () => {
+    const c = conceptoPorId(masivo, lado)
+    if (!c || !clasificables.length) return
+    if (!window.confirm(`¿Clasificar ${clasificables.length} ${clasificables.length === 1 ? 'comprobante' : 'comprobantes'} como «${c.label}»?`)) return
+    clasificables.forEach(({ d }) => {
+      const imputaA = imputacionDe(d, impuestos)
+      comprobantes.guardar({ ...d, ...(imputaA ? { imputaA } : {}), conceptoIrp: masivo })
+    })
+    setAviso({ tono: 'ok', texto: `${clasificables.length} clasificados.` })
+    setMasivo('')
+    setSoloPendientes(false)
+  }
 
   const col = COLUMNAS.find((c) => c.id === orden.campo)
   const ordenadas = filas.slice().sort((a, b) => {
@@ -806,12 +1184,13 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
   })
 
   const tot = filas.reduce((t, r) => ({
+    iva: t.iva + r.iva,
     base10: t.base10 + r.s * r.x.base10, iva10: t.iva10 + r.s * r.x.iva10, base5: t.base5 + r.s * r.x.base5,
     iva5: t.iva5 + r.s * r.x.iva5, ex: t.ex + r.s * r.x.ex, total: t.total + r.total
-  }), { base10: 0, iva10: 0, base5: 0, iva5: 0, ex: 0, total: 0 })
+  }), { iva: 0, base10: 0, iva10: 0, base5: 0, iva5: 0, ex: 0, total: 0 })
 
   const sel = filas.find((r) => r.d.id === selId)?.d || null
-  const sinTimbrado = filas.filter((r) => !r.d.timbrado).length
+  const sinTimbrado = filas.filter((r) => !r.d.timbrado && subtipoDe(r.d).timbrado).length
 
   const fechaDefecto = () => {
     const hoy = hoyISO()
@@ -819,8 +1198,8 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
     return mes ? `${ejercicio}-${mes}-01` : ''
   }
 
-  const nuevo = () => { setAviso(null); setModal(formVacio(tipos[0], fechaDefecto())) }
-  const modificar = (d = sel) => { if (d) { setAviso(null); setModal(formDesdeDoc(d)) } }
+  const nuevo = () => { setAviso(null); setModal({ ...formVacio(tipos[0], fechaDefecto()), ...(irp ? camposIrp(contribuyente) : {}) }) }
+  const modificar = (d = sel) => { if (d) { setAviso(null); setModal(formDesdeDoc(d, contribuyente)) } }
   const eliminar = () => {
     if (!sel) return
     if (window.confirm(`¿Eliminar ${TIPOS[sel.tipo].label.toLowerCase()} ${sel.numero} de ${sel.personaNombre}? También se quita su asiento del Diario y del Mayor.`)) {
@@ -837,9 +1216,9 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
   const importar = async (file, origen) => {
     if (!file) return
     try {
-      const r = await leerLibro(file, { lado, tipos, ejercicio, existentes: comprobantes.items, recordarCuenta })
+      const r = await leerLibro(file, { lado, tipos, ejercicio, existentes: comprobantes.items, recordarCuenta, irp: irp ? impuestos : null })
       r.docs.forEach((d) => {
-        personas.asegurar(d.personaRuc, d.personaNombre, esCompra ? 'proveedor' : 'cliente')
+        if (!d.personaIdTipo) personas.asegurar(d.personaRuc, d.personaNombre, esCompra ? 'proveedor' : 'cliente')
         comprobantes.guardar(d)
       })
       const partes = [`${r.docs.length} importados`]
@@ -858,8 +1237,8 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
   const abrirImport = (origen) => { setOrigenImport(origen); archivoRef.current?.click() }
 
   const exportar = () => {
-    const cab = ['Fecha', 'Tipo', 'Timbrado', 'Número', 'RUC', esCompra ? 'Proveedor' : 'Cliente', 'Condición', 'Moneda', 'Gravada 10%', 'IVA 10%', 'Gravada 5%', 'IVA 5%', 'Exenta', 'Total', 'Cuenta', 'CDC', 'Carácter', 'Tipo de gasto']
-    const data = ordenadas.map((r) => [fechaCorta(r.d.fecha), TIPOS[r.d.tipo].label, r.d.timbrado, r.d.numero, r.d.personaRuc, r.d.personaNombre, r.d.condicion === 'credito' ? 'Crédito' : 'Contado', r.d.moneda || 'PYG', r.s * r.x.base10, r.s * r.x.iva10, r.s * r.x.base5, r.s * r.x.iva5, r.s * r.x.ex, r.total, r.d.cuenta, r.d.cdc || '', etiquetaCaracter(r.d), TIPOS[r.d.tipo].lado === 'compra' ? etiquetaGasto(r.d.gasto || 'directo') : '—'])
+    const cab = ['Fecha', 'Tipo', 'Timbrado', 'Número', 'RUC', esCompra ? 'Proveedor' : 'Cliente', 'Condición', 'Moneda', 'Gravada 10%', 'IVA 10%', 'Gravada 5%', 'IVA 5%', 'Exenta', 'Total', 'Cuenta', 'CDC', 'Carácter', 'Tipo de gasto', ...(irp ? ['Documento', 'Concepto IRP'] : [])]
+    const data = ordenadas.map((r) => [fechaCorta(r.d.fecha), TIPOS[r.d.tipo].label, r.d.timbrado, r.d.numero, r.d.personaRuc, r.d.personaNombre, r.d.condicion === 'credito' ? 'Crédito' : 'Contado', r.d.moneda || 'PYG', r.s * r.x.base10, r.s * r.x.iva10, r.s * r.x.base5, r.s * r.x.iva5, r.s * r.x.ex, r.total, r.d.cuenta, r.d.cdc || '', etiquetaCaracter(r.d), TIPOS[r.d.tipo].lado === 'compra' ? etiquetaGasto(r.d.gasto || 'directo') : '—', ...(irp ? [etiquetaDoc(r.d), r.concepto] : [])])
     exportarExcel(`${titulo} ${contribuyente.ruc} ${ejercicio}${mes ? `-${mes}` : ''}`, titulo, [[`${titulo} · ${contribuyente.razonSocial} · RUC ${contribuyente.ruc}`], [], cab, ...data, ['', '', '', '', '', 'TOTAL', '', '', tot.base10, tot.iva10, tot.base5, tot.iva5, tot.ex, tot.total]])
   }
 
@@ -949,13 +1328,29 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
               ))}
             </div>
           )}
+          {pendientes > 0 && (
+            <div className="lf-filtros">
+              <button type="button" aria-pressed={soloPendientes} className={soloPendientes ? 'is-on' : ''} onClick={() => setSoloPendientes(!soloPendientes)}>Sin clasificar <span>{pendientes}</span></button>
+            </div>
+          )}
+          {soloPendientes && clasificables.length > 0 && (
+            <div className="lf-masivo">
+              <select className="q-input ct-select" value={masivo} aria-label="Concepto del IRP para los listados" onChange={(e) => setMasivo(e.target.value)}>
+                <option value="">Clasificar los {clasificables.length} como…</option>
+                {esCompra
+                  ? EGRESOS.map((g) => <optgroup key={g.grupo} label={g.grupo}>{g.items.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)
+                  : INGRESOS.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
+              </select>
+              <button type="button" className="q-btn q-btn--line lf-mini" disabled={!masivo} onClick={clasificar}><Check size={14} strokeWidth={2} /> Aplicar</button>
+            </div>
+          )}
           {sinTimbrado > 0 && <span className="lf-filtros__aviso"><AlertTriangle size={13} strokeWidth={2} /> {sinTimbrado} sin timbrado</span>}
           {filas.length > 0 && (
             <dl className="lf-resumen" aria-label={`Liquidación ${mes ? `de ${MESES[Number(mes) - 1].toLowerCase()}` : 'del ejercicio'}`}>
               <div><dt>Gravado 10%</dt><dd>{gs(tot.base10)}</dd></div>
               <div><dt>Gravado 5%</dt><dd>{gs(tot.base5)}</dd></div>
               <div><dt>Exenta</dt><dd>{gs(tot.ex)}</dd></div>
-              <div className="is-iva"><dt>{esCompra ? 'IVA crédito' : 'IVA débito'}</dt><dd>{gs(tot.iva10 + tot.iva5)}</dd></div>
+              <div className="is-iva"><dt>{esCompra ? 'IVA crédito' : 'IVA débito'}</dt><dd>{gs(tot.iva)}</dd></div>
             </dl>
           )}
         </div>
@@ -972,17 +1367,20 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
 
         <div className="ct-tabla-wrap ct-scroll">
           <table className="q-table ct-tabla am-lista lf-lista">
-            <thead><tr>{COLUMNAS.map(th)}</tr></thead>
+            <thead><tr>{cols.map(th)}</tr></thead>
             <tbody>
               {ordenadas.length === 0 ? (
-                <tr><td colSpan={COLUMNAS.length} className="am-vacio">{busca ? `Nada coincide con “${busca}”.` : `Sin comprobantes ${mes ? `en ${MESES[Number(mes) - 1].toLowerCase()}` : 'en el ejercicio'}. Cargá uno con Nuevo (Alt+N)${libro ? ' o importalo de Marangatu' : ''}.`}</td></tr>
+                <tr><td colSpan={cols.length} className="am-vacio">{busca ? `Nada coincide con “${busca}”.` : `Sin comprobantes ${mes ? `en ${MESES[Number(mes) - 1].toLowerCase()}` : 'en el ejercicio'}. Cargá uno con Nuevo (Alt+N)${libro ? ' o importalo de Marangatu' : ''}.`}</td></tr>
               ) : ordenadas.map((r) => (
                 <tr key={r.d.id} className={`am-fila ${selId === r.d.id ? 'is-sel' : ''} ${r.s < 0 ? 'ct-neg' : ''}`} aria-selected={selId === r.d.id}
                   tabIndex={0} onFocus={() => setSelId(r.d.id)}
                   onClick={() => setSelId(r.d.id)} onDoubleClick={() => modificar(r.d)}>
                   <td className="ct-mono">{r.d.numero}</td>
-                  <td className="ct-mono">{r.d.timbrado || <span className="lf-falta">falta</span>}</td>
-                  <td><span className={`ct-chip is-${r.d.tipo.split('-')[0]}`}>{TIPOS[r.d.tipo].corto}</span></td>
+                  <td className="ct-mono">{r.d.timbrado || (subtipoDe(r.d).timbrado ? <span className="lf-falta">falta</span> : '—')}</td>
+                  <td><span className={`ct-chip is-${r.d.tipo.split('-')[0]}`}>{etiquetaDoc(r.d)}</span></td>
+                  {!irp && <td>{etiquetaCaracter(r.d)}</td>}
+                  {esCompra && !irp && <td>{etiquetaGasto(r.d.gasto || 'directo')}</td>}
+                  {irp && <td className="ct-nombre lf-concepto" title={r.concepto}>{r.concepto || <span className="lf-falta">sin clasificar</span>}</td>}
                   <td className="ct-mono">{fechaCorta(r.d.fecha)}</td>
                   <td className="ct-mono">{r.d.personaRuc}</td>
                   <td className="ct-nombre" title={r.d.personaNombre}>{r.d.personaNombre}</td>
@@ -997,8 +1395,8 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
             {ordenadas.length > 0 && (
               <tfoot>
                 <tr className="ct-total">
-                  <td colSpan={8}>{filas.length} {filas.length === 1 ? 'comprobante' : 'comprobantes'} · totales {mes ? `de ${MESES[Number(mes) - 1].toLowerCase()}` : 'del ejercicio'}</td>
-                  <td className="ct-num">{gs(tot.iva10 + tot.iva5)}</td>
+                  <td colSpan={cols.length - 3}>{filas.length} {filas.length === 1 ? 'comprobante' : 'comprobantes'} · totales {mes ? `de ${MESES[Number(mes) - 1].toLowerCase()}` : 'del ejercicio'}</td>
+                  <td className="ct-num">{gs(tot.iva)}</td>
                   <td className="ct-num">{gs(tot.total)}</td>
                   <td />
                 </tr>
@@ -1008,7 +1406,7 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
         </div>
       </section>
 
-      {sel && (
+      {sel && (!irp || librosObligatorios(contribuyente).includes('ct-diario')) && (
         <section className="q-card ct-form am-detalle-sel" aria-label="Detalle del comprobante seleccionado">
           <header className="am-detalle-sel__head">
             <div>

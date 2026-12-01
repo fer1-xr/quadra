@@ -6,7 +6,8 @@
  * la pantalla, el PDF y el Excel.
  */
 import { TIPOS, TIPOS_FISCALES, MESES, totalesDe, n0, facturasPendientes } from './contabilidad.js'
-import { TRAMOS_IRP } from './formularios.js'
+import { TRAMOS_IRP, TOPE_DONACIONES, calcularFormulario, filasCapital } from './formularios.js'
+import { destinoIrp, importeRenta, conHerencia, conceptoIrpDe, casillaEgreso, casillasIngreso, enLibroIva } from './irp.js'
 
 /** impuestos con los que el cliente ve Documentos e Informes auxiliares */
 export const IMPUESTOS_REPORTES = ['iva', 'irp', 'irp_rsp', 'irp_rgc']
@@ -104,7 +105,7 @@ export const mesesEntre = (desde, hasta) => {
 const importes = (d) => {
   const t = TIPOS[d.tipo]
   const x = totalesDe(d)
-  return { lado: t.lado, total: t.signo * x.total, iva: t.signo * (x.iva10 + x.iva5) }
+  return { lado: t.lado, total: t.signo * x.total, iva: enLibroIva(d) ? t.signo * (x.iva10 + x.iva5) : 0 }
 }
 
 /**
@@ -188,42 +189,46 @@ export const UMBRAL_IRP_RSP = 80000000
 export const TASA_IRP_RGC = 0.08
 export const PRESUNTA_IRP_RGC = 0.3
 
-/**
- * Comprobante deducible para el IRP: los importados de Marangatu traen la marca
- * «Imputa IRP»; los cargados a mano en Quadra cuentan como deducibles.
- */
-export const deducibleIRP = (d) => !d.imputa || (Boolean(d.imputa.irp) && !d.imputa.ninguno)
-
 /** importe con signo del comprobante: sin IVA si el contribuyente lo liquida, con IVA si no (para él es costo) */
-export const montoRenta = (conIva) => (d) => {
-  const x = totalesDe(d)
-  return TIPOS[d.tipo].signo * (conIva ? x.base10 + x.base5 + x.ex : x.total)
-}
+export const montoRenta = (conIva) => (d) => TIPOS[d.tipo].signo * importeRenta(d, conIva)
 
-/** ingresos (ventas) y egresos (compras) del ejercicio: importe total y la parte deducible */
-export const ingresosEgresosIRP = (docs, ejercicio, conIva) => {
+/** ingresos (ventas) y egresos (compras) del ejercicio: importe total y la parte que entra en el impuesto */
+const ingresosEgresosIRP = (docs, ejercicio, conIva, deducible) => {
   const monto = montoRenta(conIva)
   const r = { ingresos: { importe: 0, deducible: 0, n: 0 }, egresos: { importe: 0, deducible: 0, n: 0 } }
   docs.forEach((d) => {
-    if (d.anulado || !TIPOS_FISCALES.includes(d.tipo) || !String(d.fecha || '').startsWith(String(ejercicio))) return
     const lado = TIPOS[d.tipo].lado === 'venta' ? r.ingresos : r.egresos
     const m = monto(d)
     lado.importe += m
     lado.n += 1
-    if (deducibleIRP(d)) lado.deducible += m
+    lado.deducible += deducible(d, m)
   })
   return r
 }
+
+const delEjercicio = (docs, ejercicio) => conHerencia(docs)
+  .filter((d) => !d.anulado && TIPOS_FISCALES.includes(d.tipo) && String(d.fecha || '').startsWith(String(ejercicio)))
 
 /**
  * IRP por servicios personales (Formulario 515): ingresos menos egresos y
  * donaciones deducibles, con la escala progresiva del 8 %, 9 % y 10 %.
  * Solo se liquida si los ingresos deducibles superan el umbral.
  */
-export const resumenIRPRSP = (docs, ejercicio, { conIva = false, donaciones = 0 } = {}) => {
-  const { ingresos, egresos } = ingresosEgresosIRP(docs, ejercicio, conIva)
-  const don = Math.max(n0(donaciones), 0)
-  const saldo = { importe: ingresos.importe - egresos.importe - don, deducible: ingresos.deducible - egresos.deducible - don }
+export const resumenIRPRSP = (docs, ejercicio, { conIva = false, donaciones = 0, impuestos = [] } = {}) => {
+  // lo que va al 516 no es de este informe
+  const propios = delEjercicio(docs, ejercicio).filter((d) => destinoIrp(d, impuestos) !== 'rgc')
+  let donado = 0
+  const { ingresos, egresos } = ingresosEgresosIRP(propios, ejercicio, conIva, (d, m) => {
+    if (destinoIrp(d, impuestos) !== 'rsp') return 0
+    if (TIPOS[d.tipo].lado === 'venta') return casillasIngreso(d).gravado ? m - TIPOS[d.tipo].signo * n0(d.noGravado) : 0
+    // las donaciones cargadas como egreso van con las del campo, hasta el tope
+    if (conceptoIrpDe(d) === 'DONAC') { donado += m; return 0 }
+    return casillaEgreso(d) ? m : 0
+  })
+  egresos.importe -= donado
+  const total = Math.max(n0(donaciones), 0) + Math.max(donado, 0)
+  const don = { importe: total, deducible: Math.min(total, Math.round(Math.max(ingresos.deducible, 0) * TOPE_DONACIONES)) }
+  const saldo = { importe: ingresos.importe - egresos.importe - don.importe, deducible: ingresos.deducible - egresos.deducible - don.deducible }
   const aplica = ingresos.deducible > UMBRAL_IRP_RSP
   const base = aplica ? Math.max(saldo.deducible, 0) : 0
   let desde = 0
@@ -237,28 +242,32 @@ export const resumenIRPRSP = (docs, ejercicio, { conIva = false, donaciones = 0 
 }
 
 /**
- * IRP por rentas y ganancias del capital (Formulario 516): precio de venta
- * menos precio de compra y gastos; la renta imponible es la menor entre la
- * real y la presunta (30 % del precio de venta), al 8 %.
+ * IRP por rentas y ganancias del capital (Formulario 516): ingresos menos
+ * costos de cada inciso; la renta imponible es la menor entre la real y la
+ * presunta, al 8 %. Sale del mismo cálculo del formulario.
  */
-export const resumenIRPRGC = (docs, ejercicio, { conIva = false } = {}) => {
-  const { ingresos, egresos } = ingresosEgresosIRP(docs, ejercicio, conIva)
-  const venta = Math.max(ingresos.deducible, 0)
-  const costo = Math.max(egresos.deducible, 0)
-  const real = Math.max(venta - costo, 0)
-  const presunta = Math.round(venta * PRESUNTA_IRP_RGC)
-  const imponible = Math.min(real, presunta)
+export const resumenIRPRGC = (docs, ejercicio, { conIva = false, impuestos = [] } = {}) => {
+  const propios = delEjercicio(docs, ejercicio).filter((d) => destinoIrp(d, impuestos) === 'rgc')
+  const { ingresos, egresos } = ingresosEgresosIRP(propios, ejercicio, conIva, (d, m) => m)
+  const x = calcularFormulario('ct-form-516', { docs, ejercicio, conIva, impuestos })
+  const suma = (casillas) => casillas.reduce((t, c) => t + n0(x[c]), 0)
+  const venta = suma(filasCapital('venta').map((f) => f.casilla))
+  const costo = suma(filasCapital('compra').map((f) => f.casilla))
+  const imponible = n0(x[129])
   return {
     ingresos,
     egresos,
     saldo: { importe: ingresos.importe - egresos.importe, deducible: ingresos.deducible - egresos.deducible },
     venta,
     costo,
-    real,
-    presunta,
+    partes: [
+      { d: 'Venta de bienes, acciones, cuotas y derechos', n: 'Rubro 1: menor entre la renta real y el 30 % del precio de venta', v: n0(x[76]) },
+      { d: 'Arrendamiento y subarrendamiento de inmuebles', n: 'Rubro 2: menor entre la renta real y el 50 % del precio', v: n0(x[107]) },
+      { d: 'Rescate de acciones o cuotas partes', n: 'Rubro 3: importe del rescate menos el costo', v: n0(x[120]) },
+      { d: 'Otras rentas y ganancias del capital', n: 'Rubro 4', v: n0(x[128]) }
+    ].filter((p) => p.v),
     imponible,
-    porPresunta: presunta < real,
-    impuesto: Math.round(imponible * TASA_IRP_RGC)
+    impuesto: n0(x[130])
   }
 }
 

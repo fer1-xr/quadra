@@ -7,6 +7,7 @@ import { exportarExcel, exportarHojas } from './ui'
 import { HOJAS, NOMBRE_HOJA, descargarLibros } from './Informes'
 import { leerImportacion } from './AsientosManuales'
 import { leerLibro } from '../../services/importarLibro'
+import { cargaIrp } from '../../services/irp'
 import { armarDiario, armarMayor, analizarRuc, dvRuc, nivelDe, padreDe, PLAN_BASE, TIPOS, TIPOS_FISCALES, totalesDe, gs, fechaCorta } from '../../services/contabilidad'
 import { saldosJerarquicos, librosObligatorios, impuestosActivos } from '../../services/informes'
 import '../../styles/Informes.css'
@@ -212,7 +213,7 @@ export default function ImportarExportar({ modo }) {
         setPrevia({ file, tipo: 'respaldo', items: d, resumen: `${nuevos.length} comprobantes nuevos de ${(d.comprobantes || []).length} · ${(d.cuentas || []).length} cuentas · ${(d.activos || []).length} bienes · ${(d.timbrados || []).length} timbrados · ${(d.personas || []).length} personas`, errores: d.contribuyente?.ruc && d.contribuyente.ruc !== contribuyente.ruc ? [`El respaldo es de ${d.contribuyente.razonSocial} (RUC ${d.contribuyente.ruc}); se va a cargar en ${contribuyente.razonSocial}`] : [] })
       } else if (det.tipo === 'comprobantes' && det.rg90 && !ladoForzado) {
         // cada fila va a su libro según «Tipo de Registro»
-        const r = await leerLibro(file, { lado: 'compra', tipos: TIPOS_FISCALES, ejercicio, existentes: comprobantes.items, recordarCuenta })
+        const r = await leerLibro(file, { lado: 'compra', tipos: TIPOS_FISCALES, ejercicio, existentes: comprobantes.items, recordarCuenta, irp: cargaIrp(contribuyente) ? contribuyente.impuestos : null })
         const nC = r.docs.filter((d) => TIPOS[d.tipo].lado === 'compra').length
         const nV = r.docs.length - nC
         const omit = Object.entries(r.omitidos).map(([m, k]) => `${k} ${m}`)
@@ -225,7 +226,7 @@ export default function ImportarExportar({ modo }) {
       } else if (det.tipo === 'comprobantes') {
         const lado = ladoForzado || det.lado
         const tipos = [lado, `nd-${lado}`, `nc-${lado}`]
-        const r = await leerLibro(file, { lado, tipos, ejercicio, existentes: comprobantes.items, recordarCuenta })
+        const r = await leerLibro(file, { lado, tipos, ejercicio, existentes: comprobantes.items, recordarCuenta, irp: cargaIrp(contribuyente) ? contribuyente.impuestos : null })
         setPrevia({ file, tipo: 'comprobantes', lado, items: r.docs, resumen: `${r.docs.length} comprobantes de ${lado === 'venta' ? 'venta' : 'compra'} listos${r.duplicados ? ` · ${r.duplicados} ya cargados (se omiten)` : ''}`, errores: r.errores })
       } else if (det.tipo === 'asientos') {
         const r = await leerImportacion(file, plan, ejercicio)

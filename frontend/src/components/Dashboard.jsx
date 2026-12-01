@@ -23,6 +23,7 @@ import GuardarEnNube from './GuardarEnNube'
 import NotasReuniones from './NotasReuniones'
 import NotificacionesCampana from './NotificacionesCampana'
 import Contabilidad, { VISTAS_CONTABLES } from './contable/Contabilidad'
+import { soloIrp } from '../services/irp'
 import MenuContable, { MarangatuLink } from './contable/MenuContable'
 import { ContribuyenteContext } from '../services/historialService'
 import { moduloDisponible } from '../services/informes'
@@ -256,7 +257,8 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     cotizacion: 'Cotización',
     clientes: 'Gestión de Clientes',
     cuenta: 'Mi Cuenta',
-    ...Object.fromEntries(Object.entries(VISTAS_CONTABLES).map(([id, v]) => [id, v.titulo]))
+    ...Object.fromEntries(Object.entries(VISTAS_CONTABLES).map(([id, v]) => [id, v.titulo])),
+    ...(soloIrp(contribuyente) ? { 'ct-libro-compras': 'Egresos', 'ct-libro-ventas': 'Ingresos' } : {})
   }
 
   const viewGroups = {

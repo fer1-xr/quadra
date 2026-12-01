@@ -4,6 +4,7 @@ import { FolderOpen, ArrowLeftRight, BarChart3, ArrowDownUp, FileText, ChevronDo
 import { LIBROS, librosObligatorios, tieneRegla } from '../../services/informes'
 import { llevaRegistroBienes } from '../../services/tiposActivo'
 import { tieneReportes } from '../../services/reportes'
+import { cargaIrp, soloIrp } from '../../services/irp'
 import { formulariosPara } from '../../services/formularios'
 import { ContableProvider } from './ContableContext'
 import DescargaFormulario from './Formularios'
@@ -24,6 +25,7 @@ const MENUS = [
       },
       // reemplaza a Revalúo & Depreciación en IVA, IRP, IRP-RSP e IRP-RGC
       { id: 'ct-bienes', label: 'Bienes de activo fijo', hint: 'tipos del Decreto 6105/2021' },
+      { id: 'ct-dependientes', label: 'Dependientes', hint: 'familiares a cargo, IRP' },
       { id: 'ct-personas', label: 'Personas' },
       { id: 'ct-plan', label: 'Plan de Cuentas' },
       { id: 'ct-timbrados', label: 'Timbrados' }
@@ -175,6 +177,10 @@ export const menusPara = (contribuyente) => {
   const obl = new Set(librosObligatorios(contribuyente))
   // los recibos de cobro acompañan a los de pago
   if (obl.has('ct-recibo-pago')) obl.add('ct-recibo-cobro')
+  // con IRP se cargan ingresos y egresos con sus notas, aunque el libro obligatorio sea otro
+  const irp = cargaIrp(contribuyente)
+  const cargas = new Set([...obl, ...(irp ? ['ct-libro-compras', 'ct-libro-ventas', 'ct-nc-compra', 'ct-nc-venta'] : [])])
+  const egresos = soloIrp(contribuyente)
   const conBalance = !regla || obl.has('ct-inventario')
   const conReportes = !(contribuyente?.impuestos || []).length || tieneReportes(contribuyente)
   const imps = contribuyente?.impuestos || []
@@ -183,12 +189,13 @@ export const menusPara = (contribuyente) => {
   const ver = (id) => {
     if (ACTIVO_FIJO.includes(id)) return conActivoFijo
     if (id === 'ct-bienes') return !conActivoFijo
+    if (id === 'ct-dependientes') return irp
     if (REPORTES.includes(id)) return conReportes
     if (id === 'ct-inf-retenciones') return !regla || obl.has('ct-ret-emitida') || obl.has('ct-ret-recibida')
     if (id === 'ct-inf-recibo-cobro' || id === 'ct-inf-recibo-pago') return !regla || obl.has('ct-recibo-pago')
     if (id === 'ct-rg55-venta' || id === 'ct-rg55-compra') return conRenta
     if (id === 'ct-balance' || id === 'ct-resultados' || BALANCES.includes(id)) return conBalance
-    if (id === 'ct-recibo-cobro' || REGISTROS.includes(id)) return regla ? obl.has(id) : id !== 'ct-ingresos-egresos'
+    if (id === 'ct-recibo-cobro' || REGISTROS.includes(id)) return regla ? cargas.has(id) : id !== 'ct-ingresos-egresos'
     return true
   }
   const filtrar = (items) => items
@@ -197,7 +204,12 @@ export const menusPara = (contribuyente) => {
         const ids = (regla ? [...obl] : librosObligatorios(null)).filter((id) => LIBRO_CONTABLE.has(id))
         return { ...it, items: ids.map((id) => ({ id: INFORME_DE[id] || id, label: LIBROS.find((l) => l.id === id).nombre, hint: INFORME_DE[id] ? 'filtros, rubricada y Excel' : undefined })) }
       }
-      return it.items ? { ...it, items: filtrar(it.items) } : (ver(it.id) ? it : null)
+      if (it.items) return { ...it, items: filtrar(it.items) }
+      if (!ver(it.id)) return null
+      if (egresos && it.id === 'ct-libro-compras') return { ...it, label: 'Egresos', hint: 'con su concepto y casilla del IRP' }
+      if (egresos && it.id === 'ct-libro-ventas') return { ...it, label: 'Ingresos', hint: 'con su concepto y casilla del IRP' }
+      if (it.id === 'ct-ingresos-egresos' && egresos) return { ...it, label: 'Libro de Ingresos y Egresos' }
+      return it
     })
     .filter((it) => it && (!it.items || it.items.length))
   const formularios = formulariosPara(contribuyente).map((f) => ({ id: f.id, label: `Formulario ${f.numero} · ${f.nombre}` }))

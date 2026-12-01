@@ -5,6 +5,7 @@ import { useContable } from './ContableContext'
 import { Vacio, exportarHojas } from './ui'
 import { TIPOS, TIPOS_FISCALES, MESES, totalesDe, gs, fechaCorta, analizarRuc } from '../../services/contabilidad'
 import { opcionesActividad } from '../SeleccionarContribuyente'
+import { enLibroIva, subtipoDe } from '../../services/irp'
 import '../../styles/InformeLibro.css'
 
 /**
@@ -289,7 +290,7 @@ export default function InformeLibro({ lado }) {
   const origen = o.moneda === 'origen'
 
   /* comprobantes del lado */
-  const docs = useMemo(() => comprobantes.items.filter((d) => TIPOS_FISCALES.includes(d.tipo) && TIPOS[d.tipo].lado === lado), [comprobantes.items, lado])
+  const docs = useMemo(() => comprobantes.items.filter((d) => TIPOS_FISCALES.includes(d.tipo) && TIPOS[d.tipo].lado === lado && (formato !== 'iva' || enLibroIva(d))), [comprobantes.items, lado, formato])
   const personas = useMemo(() => {
     const m = new Map()
     docs.forEach((d) => { if (d.personaRuc || d.personaNombre) m.set(d.personaRuc || d.personaNombre, d.personaNombre) })
@@ -336,7 +337,7 @@ export default function InformeLibro({ lado }) {
     })
     const duplicados = [...vistos.values()].filter((v) => v.length > 1).map((v) => v[0])
     const rucMal = filtrados.filter((d) => { const r = analizarRuc(d.personaRuc); return r.formato && !r.valido })
-    const sinTimbrado = filtrados.filter((d) => !d.timbrado && !esElectronico(d))
+    const sinTimbrado = filtrados.filter((d) => !d.timbrado && !esElectronico(d) && subtipoDe(d).timbrado)
     const sinRuc = filtrados.filter((d) => !d.personaRuc)
     return [
       { id: 'dup', titulo: 'Comprobantes repetidos', docs: duplicados },

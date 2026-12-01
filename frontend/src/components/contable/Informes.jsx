@@ -9,7 +9,10 @@ import {
 import {
   ingresosEgresos, saldosJerarquicos, resultadoDe, filasEstado, liquidacionIVA, detallesInventario
 } from '../../services/informes'
+import { cargaIrp, enLibroIva } from '../../services/irp'
+import { casillas515, estructuraDe } from '../../services/formularios'
 import '../../styles/Informes.css'
+import '../../styles/Reportes.css'
 
 /* ── datos comunes ──────────────────────────────────────────── */
 
@@ -33,7 +36,7 @@ const filasIVA = (docs, lado) => {
   const cab = ['Fecha', 'Tipo', 'Timbrado', 'Número', 'RUC', 'Razón social', 'Gravada 10%', 'IVA 10%', 'Gravada 5%', 'IVA 5%', 'Exenta', 'Total']
   const tot = Array(6).fill(0)
   const filas = docs
-    .filter((d) => TIPOS_FISCALES.includes(d.tipo) && TIPOS[d.tipo].lado === lado)
+    .filter((d) => TIPOS_FISCALES.includes(d.tipo) && TIPOS[d.tipo].lado === lado && enLibroIva(d))
     .sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || (a.numero || '').localeCompare(b.numero || ''))
     .map((d) => {
       const s = TIPOS[d.tipo].signo
@@ -120,6 +123,15 @@ export function LibroIngresosEgresos() {
   const filas = todos.filter((m) => String(m.fecha).startsWith(prefijo)).filter((m) => !q || `${m.ruc} ${m.nombre} ${m.numero}`.toLowerCase().includes(q))
   const ing = filas.reduce((s, m) => s + m.ingreso, 0)
   const egr = filas.reduce((s, m) => s + m.egreso, 0)
+  // lo del libro, en las casillas del Formulario 515 (siempre el año entero)
+  const impuestos = L.contribuyente.impuestos || []
+  const rsp = cargaIrp(L.contribuyente) && impuestos.some((i) => i === 'irp' || i === 'irp_rsp')
+  const casillas = useMemo(() => {
+    if (!rsp) return []
+    const { x } = casillas515({ docs: L.comprobantes.items, ejercicio: L.ejercicio, conIva: impuestos.includes('iva'), impuestos })
+    const txt = new Map(estructuraDe('ct-form-515').rubros.slice(0, 2).flatMap((r) => r.filas.flatMap((f) => f.c.map((c) => [c, f.txt]))))
+    return Object.entries(x).filter(([, v]) => v).map(([c, v]) => ({ c: Number(c), v, t: txt.get(Number(c)) }))
+  }, [rsp, L.comprobantes.items, L.ejercicio, L.contribuyente]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="q-sheet q-sheet--wide ct-sheet">
@@ -153,24 +165,36 @@ export function LibroIngresosEgresos() {
         <div className="q-card ct-card">
           <div className="ct-tabla-wrap">
             <table className="q-table ct-tabla">
-              <thead><tr><th>Fecha</th><th>Comprobante</th><th>Número</th><th>RUC</th><th>Razón social</th><th className="ct-der">Ingreso</th><th className="ct-der">Egreso</th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Comprobante</th><th>Número</th><th>RUC</th><th>Razón social</th>{rsp && <th>Concepto IRP</th>}<th className="ct-der">Ingreso</th><th className="ct-der">Egreso</th></tr></thead>
               <tbody>
                 {filas.map((m) => (
                   <tr key={m.id}>
                     <td className="ct-mono">{fechaCorta(m.fecha)}</td>
-                    <td><span className={`ct-chip is-${m.tipo.split('-')[0]}`}>{TIPOS[m.tipo].corto}</span> {m.label}</td>
+                    <td><span className={`ct-chip is-${m.tipo.split('-')[0]}`}>{TIPOS[m.tipo].corto}</span> {m.label === TIPOS[m.tipo].corto ? '' : m.label}</td>
                     <td className="ct-mono">{m.numero}</td>
                     <td className="ct-mono">{m.ruc}</td>
                     <td className="ct-nombre">{m.nombre}</td>
+                    {rsp && <td className="ct-nombre" title={m.concepto}>{m.concepto || <span className="lf-falta">sin clasificar</span>}</td>}
                     <td className={`ct-num ${m.ingreso < 0 ? 'is-neg' : ''}`}>{m.ingreso ? gs(m.ingreso) : ''}</td>
                     <td className={`ct-num ${m.egreso < 0 ? 'is-neg' : ''}`}>{m.egreso ? gs(m.egreso) : ''}</td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot><tr className="ct-total"><td colSpan={5}>Totales</td><td className="ct-num">{gs(ing)}</td><td className="ct-num">{gs(egr)}</td></tr></tfoot>
+              <tfoot><tr className="ct-total"><td colSpan={rsp ? 6 : 5}>Totales</td><td className="ct-num">{gs(ing)}</td><td className="ct-num">{gs(egr)}</td></tr></tfoot>
             </table>
           </div>
         </div>
+      )}
+      {casillas.length > 0 && (
+        <section className="q-card ct-card" aria-label="Casillas del Formulario 515">
+          <h2 className="rp-graf__titulo rp-irp__titulo">Formulario 515 · lo que sale de este libro en {L.ejercicio}</h2>
+          <div className="ct-tabla-wrap">
+            <table className="q-table ct-tabla ct-tabla--mini">
+              <thead><tr><th>Casilla</th><th>Concepto</th><th className="ct-der">Importe</th></tr></thead>
+              <tbody>{casillas.map((k) => <tr key={k.c}><td className="ct-mono">{k.c}</td><td>{k.t}</td><td className="ct-num">{gs(k.v)}</td></tr>)}</tbody>
+            </table>
+          </div>
+        </section>
       )}
     </div>
   )

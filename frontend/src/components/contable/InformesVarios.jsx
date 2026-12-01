@@ -6,6 +6,7 @@ import {
   TIPOS, TIPOS_FISCALES, TIPOS_TIMBRADO, CATEGORIAS_ACTIVO, totalesDe, cuadroActivo, analizarRuc, gs, fechaCorta, hoyISO, n0,
   numeroValido, timbradoValido, timbradoVigente
 } from '../../services/contabilidad'
+import { cargaIrp, destinoIrp, enLibroIva, etiquetaDoc, sinClasificar, subtipoDe } from '../../services/irp'
 import { TIPOS_IMPUESTO, impuestoLabel, impuestosDe, sucursalesDe } from '../GestionClientes'
 
 /* ── utilidades ─────────────────────────────────────────────── */
@@ -407,14 +408,17 @@ export function InfRecibos({ tipo }) {
  * controles sobre un comprobante fiscal. `error` impide presentar bien el libro;
  * `aviso` es un pendiente de carga (por ejemplo, docs anteriores al tipo de gasto)
  */
-export function problemasDe(d, todos, timbrados) {
+export function problemasDe(d, todos, timbrados, imps) {
   const out = []
   const t = TIPOS[d.tipo] || {}
   const ruc = analizarRuc(d.personaRuc)
-  if (!numeroValido(d.numero)) out.push({ sev: 'error', texto: 'Número con formato inválido (001-001-0000001)' })
-  if (!timbradoValido(d.timbrado)) out.push({ sev: 'error', texto: 'Timbrado con formato inválido (8 dígitos)' })
-  if (!d.personaRuc || !ruc.formato) out.push({ sev: 'error', texto: 'Falta el RUC de la persona' })
-  else if (!ruc.valido) out.push({ sev: 'error', texto: `DV del RUC incorrecto (corresponde ${ruc.esperado})` })
+  // salarios, extractos y demás respaldos del IRP no llevan timbrado ni número de factura
+  const conTimbrado = subtipoDe(d).timbrado
+  const sinRuc = d.personaIdTipo && d.personaIdTipo !== 'ruc'
+  if (conTimbrado ? !numeroValido(d.numero) : !String(d.numero || '').trim()) out.push({ sev: 'error', texto: conTimbrado ? 'Número con formato inválido (001-001-0000001)' : 'Falta el número del comprobante' })
+  if (conTimbrado && !timbradoValido(d.timbrado)) out.push({ sev: 'error', texto: 'Timbrado con formato inválido (8 dígitos)' })
+  if (!sinRuc && (!d.personaRuc || !ruc.formato)) out.push({ sev: 'error', texto: 'Falta el RUC de la persona' })
+  else if (!sinRuc && !ruc.valido) out.push({ sev: 'error', texto: `DV del RUC incorrecto (corresponde ${ruc.esperado})` })
   if (!String(d.personaNombre || '').trim()) out.push({ sev: 'error', texto: 'Falta el nombre o razón social' })
   if (d.numero && d.personaRuc && todos.some((o) => o.id !== d.id && o.tipo === d.tipo && o.numero === d.numero && o.personaRuc === d.personaRuc)) {
     out.push({ sev: 'error', texto: 'Número repetido con el mismo RUC' })
@@ -428,7 +432,8 @@ export function problemasDe(d, todos, timbrados) {
     if (!m) out.push({ sev: 'aviso', texto: 'Timbrado no registrado en Configuraciones' })
     else if (d.fecha && !timbradoVigente(m, d.fecha)) out.push({ sev: 'error', texto: 'Timbrado vencido a la fecha del documento' })
   }
-  if (t.lado === 'compra' && !d.gasto) out.push({ sev: 'aviso', texto: 'Tipo de gasto sin clasificar' })
+  if (t.lado === 'compra' && !d.gasto && enLibroIva(d)) out.push({ sev: 'aviso', texto: 'Tipo de gasto sin clasificar' })
+  if (imps && cargaIrp({ impuestos: imps }) && sinClasificar(d, imps)) out.push({ sev: 'aviso', texto: destinoIrp(d, imps) === 'rgc' ? 'Ganancia de capital sin distribuir en el Formulario 516' : 'Sin concepto para el IRP' })
   return out
 }
 
@@ -445,7 +450,7 @@ export function InfRevision() {
     const salida = []
     docs.forEach((d) => {
       if (!contiene(`${d.personaRuc} ${d.personaNombre} ${d.numero}`, busca)) return
-      problemasDe(d, comprobantes.items, timbrados.items).forEach((p, i) => {
+      problemasDe(d, comprobantes.items, timbrados.items, contribuyente.impuestos).forEach((p, i) => {
         if (sev && p.sev !== sev) return
         salida.push({
           id: `${d.id}-${i}`,
@@ -597,7 +602,7 @@ export function InfNumeracion() {
     const series = new Map()
     comprobantes.items.forEach((d) => {
       const t = TIPOS[d.tipo]
-      if (!t?.emitido || !d.numero || !enRango(d.fecha, r.desde, r.hasta)) return
+      if (!t?.emitido || !d.numero || !subtipoDe(d).timbrado || !enRango(d.fecha, r.desde, r.hasta)) return
       const [est, pto] = String(d.numero).split('-')
       const k = `${d.tipo}|${d.timbrado || ''}|${est}-${pto}`
       const s = series.get(k) || { tipo: d.tipo, timbrado: d.timbrado || '—', punto: `${est}-${pto}`, nums: [] }
@@ -667,7 +672,7 @@ export function InfNumeracion() {
 /* ── Movimientos por usuarios ───────────────────────────────── */
 
 const ACCIONES = { alta: 'Alta', modificacion: 'Modificación', baja: 'Baja' }
-const COLECCIONES = { comprobante: 'Comprobante', cuenta: 'Cuenta', activo: 'Activo fijo', timbrado: 'Timbrado', persona: 'Persona' }
+const COLECCIONES = { comprobante: 'Comprobante', cuenta: 'Cuenta', activo: 'Activo fijo', timbrado: 'Timbrado', persona: 'Persona', dependiente: 'Dependiente' }
 const fechaHora = (iso) => (iso ? `${fechaCorta(iso.slice(0, 10))} ${new Date(iso).toLocaleTimeString('es-PY', { hour: '2-digit', minute: '2-digit' })}` : '')
 const NOTA_AUDITORIA = 'Quadra registra los movimientos desde esta versión; lo cargado antes no tiene usuario ni historial.'
 
@@ -818,7 +823,7 @@ export function InfRG55({ lado }) {
         id: d.id,
         n: i + 1,
         fecha: fechaCorta(d.fecha),
-        tipo: t.label,
+        tipo: subtipoDe(d).id === 'factura' ? t.label : etiquetaDoc(d),
         timbrado: d.timbrado || '',
         numero: d.numero,
         ruc: base || '',

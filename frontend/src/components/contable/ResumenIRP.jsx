@@ -7,13 +7,14 @@ import GraficoLineas from './GraficoLineas'
 import { gs, fechaCorta, MESES } from '../../services/contabilidad'
 import {
   resumenIRPRSP, resumenIRPRGC, historico, montoRenta, mesCorto, COLORES_ANIO,
-  UMBRAL_IRP_RSP, TASA_IRP_RGC, PRESUNTA_IRP_RGC
+  UMBRAL_IRP_RSP, TASA_IRP_RGC
 } from '../../services/reportes'
 import { nuevoPdf, tablaPdf, piePdf, subtituloPdf, graficoLineasPdf, asegurar, TINTA, TINTA_2, TINTA_3 } from './pdf'
+import { destinoIrp } from '../../services/irp'
 import '../../styles/Reportes.css'
 
 const AVISO = 'Los valores presentados son estimaciones basadas en los comprobantes cargados al momento del cálculo y pueden variar conforme a cambios en la normativa fiscal o a ajustes en la información proporcionada. Este documento no reemplaza la liquidación final y tiene fines exclusivamente informativos.'
-const NOTA_DEDUCIBLES = 'Los importes deducibles corresponden a los comprobantes que cumplen con las regulaciones fiscales: los importados de Marangatu con la marca «Imputa IRP» y los cargados en Quadra.'
+const NOTA_DEDUCIBLES = 'Los importes deducibles corresponden a los comprobantes que cumplen con las regulaciones fiscales: los importados de Marangatu con la marca «Imputa IRP» y los cargados en Quadra, salvo los conceptos que no se deducen.'
 const pct = (t) => `${Math.round(t * 100)}%`
 
 /** textos de cada informe: IRP por servicios personales (515) o por ganancia de capital (516) */
@@ -32,8 +33,8 @@ const TIPOS_INFORME = {
     titulo: 'Resumen de IRP · Ganancia de capital',
     tituloPdf: 'RESUMEN DE IRP · GANANCIA DE CAPITAL',
     subPdf: 'Rentas y ganancias del capital (IRP-RGC) · Formulario 516',
-    lede: 'Precio de venta contra precio de compra y gastos del año, la renta neta real y la presunta (30 % del precio de venta), y el impuesto del 8 % sobre la menor, como en el Formulario 516. Bajalo en PDF con el gráfico.',
-    equation: [{ v: 'IRP' }, { op: '=' }, { v: 'min(Real, 30 %)' }, { op: '×' }, { v: '8 %' }],
+    lede: 'Ingresos contra costos de cada operación del año, la renta neta imponible (la menor entre la real y la presunta) y el impuesto del 8 %, como en el Formulario 516. Bajalo en PDF con el gráfico.',
+    equation: [{ v: 'IRP' }, { op: '=' }, { v: 'min(Real, Presunta)' }, { op: '×' }, { v: '8 %' }],
     caption: 'renta neta imponible',
     egresos: 'costos',
     archivo: 'Resumen IRP-RGC'
@@ -60,10 +61,10 @@ export default function ResumenIRP({ tipo = 'rsp' }) {
   const cambiarDonaciones = (v) => { setDonaciones(v); localStorage.setItem(clave, String(v || '')) }
 
   const r = useMemo(() => (rsp
-    ? resumenIRPRSP(comprobantes.items, anio, { conIva, donaciones })
-    : resumenIRPRGC(comprobantes.items, anio, { conIva })), [rsp, comprobantes.items, anio, conIva, donaciones])
+    ? resumenIRPRSP(comprobantes.items, anio, { conIva, donaciones, impuestos: contribuyente.impuestos || [] })
+    : resumenIRPRGC(comprobantes.items, anio, { conIva, impuestos: contribuyente.impuestos || [] })), [rsp, comprobantes.items, anio, conIva, donaciones, contribuyente.impuestos])
   // tres años, una línea por año; el más reciente lleva el primer color
-  const hist = useMemo(() => historico(comprobantes.items, anio, 3, montoRenta(conIva)), [comprobantes.items, anio, conIva])
+  const hist = useMemo(() => historico(comprobantes.items.filter((d) => (destinoIrp(d, contribuyente.impuestos) === 'rgc') !== rsp), anio, 3, montoRenta(conIva)), [comprobantes.items, anio, conIva, rsp, contribuyente.impuestos])
   const series = [...hist].reverse().map((a, i) => ({ nombre: String(a.anio), color: COLORES_ANIO[i], valores: a.ventas, conDatos: a.ventas.some((v) => v) })).filter((s) => s.conDatos).reverse()
   const MESES_CORTOS = MESES.map((_, i) => mesCorto(i))
   const desde = `${anio}-01-01`
@@ -75,7 +76,7 @@ export default function ResumenIRP({ tipo = 'rsp' }) {
   const filasMovimiento = [
     { d: 'Total de ingresos', i: r.ingresos.importe, x: r.ingresos.deducible },
     { d: rsp ? 'Total de egresos' : 'Total de costos (precio de compra y gastos)', i: r.egresos.importe, x: r.egresos.deducible },
-    ...(rsp ? [{ d: 'Donaciones, aportes y contribuciones', i: r.donaciones, x: r.donaciones }] : []),
+    ...(rsp ? [{ d: 'Donaciones, aportes y contribuciones', i: r.donaciones.importe, x: r.donaciones.deducible }] : []),
     { d: 'Saldo al final del periodo', i: r.saldo.importe, x: r.saldo.deducible, total: true }
   ]
   const filasImpuesto = rsp
@@ -88,11 +89,10 @@ export default function ResumenIRP({ tipo = 'rsp' }) {
         }))
       ]
     : [
-        { d: 'Precio de venta', n: conIva ? 'Ingresos deducibles, excluido el IVA' : 'Ingresos deducibles', v: r.venta },
-        { d: 'Precio de compra más gastos de venta', n: 'Costos deducibles', v: r.costo },
-        { d: 'Renta neta real', n: 'Precio de venta menos precio de compra y gastos', v: r.real },
-        { d: 'Renta neta presunta', n: `${pct(PRESUNTA_IRP_RGC)} del precio de venta`, v: r.presunta },
-        { d: 'Renta neta imponible', n: r.porPresunta ? 'El menor valor: la renta presunta' : 'El menor valor: la renta real', v: r.imponible, fuerte: true },
+        { d: 'Ingresos', n: conIva ? 'Columna I del formulario, excluido el IVA' : 'Columna I del formulario', v: r.venta },
+        { d: 'Costos y gastos', n: 'Columna II del formulario', v: r.costo },
+        ...r.partes,
+        { d: 'Renta neta imponible', n: 'Suma de los rubros', v: r.imponible, fuerte: true },
         { d: `Impuesto al ${pct(TASA_IRP_RGC)}`, n: 'Tasa única sobre la renta neta imponible', v: r.impuesto }
       ]
 
