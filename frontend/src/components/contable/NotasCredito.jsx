@@ -7,7 +7,7 @@ import { MontoInput, MesStepper, SyncEstado, InfoCarga, fueraDe } from './ui'
 import { Buscador } from './AsientosManuales'
 import { API_BASE_URL, authHeaders } from '../../services/api'
 import {
-  TIPOS, CTA, totalesDe, lineasDe, gs, fechaCorta, hoyISO, formatearNumero, numeroValido, timbradoValido,
+  TIPOS, CTA, totalesDe, lineasDe, gs, fechaCorta, hoyISO, mascaraNumero, completarNumero, numeroValido, timbradoValido,
   siguienteNumero, correlatividad, timbradoVigente, analizarRuc, n0, leerCDC, formatearCDC, fechaRapida, dvRuc, MESES,
   TIPOS_GASTO
 } from '../../services/contabilidad'
@@ -107,10 +107,10 @@ const aDoc = (f) => {
   const s = sumaFacturas(f.facturas)
   const facturas = f.facturas
     .filter((r) => r.factura || n0(r.g10) || n0(r.g5) || n0(r.ex))
-    .map(({ key, ...r }) => ({ ...r, factura: formatearNumero(r.factura), g10: n0(r.g10), g5: n0(r.g5), ex: n0(r.ex) }))
+    .map(({ key, ...r }) => ({ ...r, factura: completarNumero(r.factura), g10: n0(r.g10), g5: n0(r.g5), ex: n0(r.ex) }))
   return {
     ...f,
-    numero: formatearNumero(f.numero),
+    numero: completarNumero(f.numero),
     gravada10: Math.round(s.g10 * tc),
     gravada5: Math.round(s.g5 * tc),
     exenta: Math.round(s.ex * tc),
@@ -161,7 +161,7 @@ function ModalNotaCredito({ inicial, onCerrar, mesRef }) {
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '')), [otros, f.personaRuc, esCompra])
 
   const repetido = f.numero && f.personaRuc
-    ? otros.find((d) => d.tipo === f.tipo && d.numero === formatearNumero(f.numero) && d.personaRuc === f.personaRuc)
+    ? otros.find((d) => d.tipo === f.tipo && d.numero === completarNumero(f.numero) && d.personaRuc === f.personaRuc)
     : null
 
   const opcionesPersona = useMemo(() => personas.items
@@ -247,6 +247,11 @@ function ModalNotaCredito({ inicial, onCerrar, mesRef }) {
     if (!fac) { setFila(key, { factura: numero }); return }
     const o = fac.montosOrig
     setFila(key, { factura: numero, g10: o ? o.g10 : fac.gravada10, g5: o ? o.g5 : fac.gravada5, ex: o ? o.ex : fac.exenta })
+  }
+
+  const elegirAlSalir = (r) => {
+    const numero = completarNumero(r.factura)
+    if (numero !== r.factura) elegirFactura(r.key, numero)
   }
 
   const guardar = () => {
@@ -421,7 +426,7 @@ function ModalNotaCredito({ inicial, onCerrar, mesRef }) {
                 </select>
                 <label className="nc-label" htmlFor="nc-num">Nro. de N.C. :</label>
                 <input id="nc-num" className={`nc-input nc-num-l ${repetido ? 'is-err' : ''}`} value={f.numero} placeholder="001-001-0000001"
-                  onChange={(e) => set({ numero: e.target.value })} onBlur={() => set({ numero: formatearNumero(f.numero) })} />
+                  onChange={(e) => set({ numero: mascaraNumero(e.target.value, f.numero, e.target.selectionStart === e.target.value.length) })} onBlur={() => set({ numero: completarNumero(f.numero) })} />
                 <label className="nc-label" htmlFor="nc-fecha">Fecha :</label>
                 <input id="nc-fecha" className="nc-input nc-input--fecha" value={f.fechaTxt} placeholder="dd/mm/aaaa" autoComplete="off"
                   onChange={(e) => set({ fechaTxt: e.target.value, fecha: fechaRapida(e.target.value, ejercicio, mesRef) || '' })}
@@ -519,7 +524,7 @@ function ModalNotaCredito({ inicial, onCerrar, mesRef }) {
                     <tr key={r.key}>
                       <td>
                         <input className="nc-input nc-num-l" list="nc-lista-facturas" value={r.factura} placeholder="001-001-0000001" aria-label={`Factura ${i + 1}`}
-                          onChange={(e) => elegirFactura(r.key, e.target.value)} onBlur={() => setFila(r.key, { factura: formatearNumero(r.factura) })} />
+                          onChange={(e) => elegirFactura(r.key, mascaraNumero(e.target.value, r.factura, e.target.selectionStart === e.target.value.length))} onBlur={() => elegirAlSalir(r)} />
                       </td>
                       <td><MontoInput value={r.g10} onChange={(v) => setFila(r.key, { g10: v })} aria-label={`Gravada 10% factura ${i + 1}`} /></td>
                       <td><MontoInput value={r.g5} onChange={(v) => setFila(r.key, { g5: v })} aria-label={`Gravada 5% factura ${i + 1}`} /></td>

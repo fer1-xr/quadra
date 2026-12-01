@@ -14,7 +14,7 @@ import { buscarTimbradoConocido } from '../../services/timbradosConocidos'
 import { API_BASE_URL, authHeaders } from '../../services/api'
 import { consultarSifen, leerXmlSifen } from '../../services/sifen'
 import {
-  TIPOS, CTA, totalesDe, lineasDe, gs, fechaCorta, hoyISO, formatearNumero, numeroValido, timbradoValido,
+  TIPOS, CTA, totalesDe, lineasDe, gs, fechaCorta, hoyISO, formatearNumero, mascaraNumero, completarNumero, numeroValido, timbradoValido,
   siguienteNumero, correlatividad, timbradoVigente, analizarRuc, n0, MESES, leerCDC, formatearCDC, fechaRapida, dvRuc,
   TIPOS_GASTO, etiquetaGasto
 } from '../../services/contabilidad'
@@ -192,12 +192,19 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
   const esCapital = irp && f.imputaA === 'capital'
   const conRuc = !irp || !f.personaIdTipo || f.personaIdTipo === 'ruc'
 
-  const doc = irp ? { ...aDoc(f), imputa: marcas } : aDoc(f)
+  const otros = comprobantes.items.filter((d) => d.id !== f.id)
+  // quien ya facturó con este timbrado suele repetir establecimiento y punto de expedición
+  const prefijoNumero = useMemo(() => {
+    const previo = f.timbrado ? otros.filter((d) => d.timbrado === f.timbrado && TIPOS[d.tipo]?.lado === t.lado && numeroValido(d.numero))
+      .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0] : null
+    return previo ? previo.numero.slice(0, 8) : '001-001-'
+  }, [f.timbrado, comprobantes.items, f.id, t.lado]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fCompleto = sub.timbrado ? { ...f, numero: completarNumero(f.numero, prefijoNumero) } : f
+  const doc = irp ? { ...aDoc(fCompleto), imputa: marcas } : aDoc(fCompleto)
   const x = totalesDe(doc)
   // el IVA de un egreso que no se imputa al IVA es parte del gasto
   const neto = esCompra && !llevaIva ? x.total : x.base10 + x.base5 + x.ex
   const lineas = lineasDe(doc)
-  const otros = comprobantes.items.filter((d) => d.id !== f.id)
 
   const misTimbrados = timbrados.items.filter((m) => m.tipo === t.timbradoTipo)
   const timbradoSel = misTimbrados.find((m) => m.numero === f.timbrado && String(f.numero || '').startsWith(`${m.establecimiento}-${m.punto}-`)) || misTimbrados.find((m) => m.numero === f.timbrado)
@@ -319,7 +326,8 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
   /** RUC escrito que no está en Personas: completa el DV y pide el nombre */
   const rucLibre = async (texto) => {
     const limpio = String(texto || '').trim()
-    if (!limpio) { siguiente(document.getElementById('lf-persona')); return }
+    // vacío o ya elegido (por el timbrado, el CDC o una carga anterior): Enter solo avanza
+    if (!limpio || (f.personaRuc && limpio.startsWith(f.personaRuc))) { siguiente(document.getElementById('lf-persona')); return }
     let ruc = limpio
     if (/^\d{3,9}$/.test(limpio)) ruc = `${limpio}-${dvRuc(limpio)}`
     if (!analizarRuc(ruc).formato) { setErrores(['Escribí un RUC (80012345-6) o buscá por nombre.']); return }
@@ -548,7 +556,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
   const setImp = (lista) => set({ imputaciones: lista })
 
   const guardar = (yNuevo) => {
-    const d = aDoc(f)
+    const d = aDoc(fCompleto)
     const errs = []
     if (!d.fecha) errs.push('Indicá la fecha (podés escribir solo el día, p. ej. «15»).')
     else if (!d.fecha.startsWith(String(ejercicio))) errs.push(`La fecha tiene que estar dentro del ejercicio ${ejercicio}.`)
@@ -618,12 +626,12 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
   const guardarRef = useRef(() => {})
   guardarRef.current = () => guardar(!f.id)
   useEffect(() => {
-    const baja = (e) => { toqueMayus.current = e.key === 'Shift' && !e.ctrlKey && !e.altKey && !e.metaKey ? (e.repeat ? 0 : Date.now()) : 0 }
+    const baja = (e) => { toqueMayus.current = e.key === 'Shift' && !e.ctrlKey && !e.altKey && !e.metaKey ? (e.repeat ? toqueMayus.current : Date.now()) : 0 }
     const sube = (e) => {
       if (e.key !== 'Shift') return
       const desde = toqueMayus.current
       toqueMayus.current = 0
-      if (desde && Date.now() - desde < 500) guardarRef.current()
+      if (desde && Date.now() - desde < 2000) guardarRef.current()
     }
     const anular = () => { toqueMayus.current = 0 }
     document.addEventListener('keydown', baja, true)
@@ -641,14 +649,16 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
   // atajos de la ventana
   useEffect(() => {
     const onKey = (e) => {
-      const k = e.key.toLowerCase()
+      const k = String(e.key || '').toLowerCase()
+      // que el navegador no use la tecla (Alt+D va a la barra de direcciones) aunque acá no haya pestaña
+      if (e.altKey && ['d', 'h', 'i'].includes(k)) e.preventDefault()
       if (e.altKey && k === 'e') { e.preventDefault(); setTab('encabezado') }
       if (e.altKey && k === 'i' && esCapital) { e.preventDefault(); setTab('distribucion') }
       if (e.altKey && k === 'd' && conAsiento) { e.preventDefault(); setTab('debe') }
       if (e.altKey && k === 'h' && conAsiento) { e.preventDefault(); setTab('haber') }
       if (e.altKey && k === 'r') { e.preventDefault(); setTab('registro') }
       if (e.altKey && k === 'g') { e.preventDefault(); guardar(false) }
-      if (e.ctrlKey && k === 'enter') { e.preventDefault(); guardar(!f.id) }
+      if (e.ctrlKey && !e.altKey && !e.repeat && (k === 'enter' || k === 's')) { e.preventDefault(); guardar(!f.id) }
       if (k === 'escape') onCerrar(cargados > 0)
     }
     document.addEventListener('keydown', onKey)
@@ -656,6 +666,16 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
   })
 
   useEffect(() => { (t.emitido ? document.getElementById('lf-persona') : primerCampo.current)?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // al cambiar de pestaña con el teclado desaparece el campo enfocado: se enfoca el primero de la nueva
+  const tabPrevia = useRef(tab)
+  useEffect(() => {
+    if (tabPrevia.current === tab) return
+    tabPrevia.current = tab
+    if (document.activeElement && document.activeElement !== document.body) return
+    const campo = panel.current?.querySelector('.lf-body input:not([disabled]):not([hidden]), .lf-body select:not([disabled])')
+    ;(campo || panel.current?.querySelector('[role="tab"].is-on'))?.focus()
+  }, [tab])
 
   const TABS = [
     { id: 'encabezado', label: 'Encabezado', tecla: 'E' },
@@ -959,7 +979,8 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                   <div className={`q-field ${t.emitido && !irp ? 'lf-span-2' : ''}`}>
                     <label className="q-label" htmlFor="lf-numero">{f.tipo.startsWith('nc') ? 'Nota de crédito' : f.tipo.startsWith('nd') ? 'Nota de débito' : sub.id === 'factura' ? 'Factura' : 'Comprobante'} Nº</label>
                     <input id="lf-numero" className={`q-input q-input--num ${repetido || correl.errores.length ? 'is-invalid' : ''}`} value={f.numero} placeholder={sub.timbrado ? '001-001-0000001' : ''}
-                      onChange={(e) => set({ numero: e.target.value })} onBlur={() => set({ numero: doc.numero })}
+                      inputMode="numeric" autoComplete="off"
+                      onChange={(e) => set({ numero: sub.timbrado ? mascaraNumero(e.target.value, f.numero, e.target.selectionStart === e.target.value.length) : e.target.value })} onBlur={() => set({ numero: doc.numero })}
                       data-nav onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); set({ numero: doc.numero }); siguiente(e.currentTarget) } }} />
                     {correl.ultima && <small className="ct-hint">Última: {correl.ultima.numero} del {fechaCorta(correl.ultima.fecha)}</small>}
                   </div>
@@ -1089,7 +1110,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                   {(t.asociado || f.caracter === 'rectificativa') ? (
                     <div className="q-field">
                       <label className="q-label" htmlFor="lf-asoc">{t.asociado ? 'Factura asociada' : 'Factura original que rectifica'}</label>
-                      <input id="lf-asoc" className="q-input q-input--num" value={f.asociado} placeholder="001-001-0000001" onChange={(e) => set({ asociado: e.target.value })} onBlur={() => set({ asociado: formatearNumero(f.asociado) })} {...nav} />
+                      <input id="lf-asoc" className="q-input q-input--num" value={f.asociado} placeholder="001-001-0000001" onChange={(e) => set({ asociado: mascaraNumero(e.target.value, f.asociado, e.target.selectionStart === e.target.value.length) })} onBlur={() => set({ asociado: completarNumero(f.asociado, prefijoNumero) })} {...nav} />
                     </div>
                   ) : irp ? null : <div className="lf-hueco" />}
 
@@ -1171,9 +1192,9 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
         )}
 
         <footer className="am-modal__foot">
-          <p className="am-atajos"><kbd>Enter</kbd> siguiente campo · <kbd>⇧ Mayús</kbd> {f.id ? 'guardar' : 'guardar y cargar otra'} · <kbd>Alt G</kbd> guardar y cerrar · <kbd>Esc</kbd> salir</p>
+          <p className="am-atajos"><kbd>Enter</kbd> siguiente campo · <kbd>⇧ Shift</kbd> o <kbd>Ctrl S</kbd> {f.id ? 'guardar' : 'guardar y cargar otra'} · <kbd>Alt G</kbd> guardar y cerrar · <kbd>Esc</kbd> salir</p>
           <button type="button" className="q-btn q-btn--line" onClick={() => onCerrar(cargados > 0)}><X size={15} strokeWidth={1.8} /> Cancelar</button>
-          {!f.id && <button type="button" className="q-btn q-btn--line" onClick={() => guardar(true)} title="Mayús (tocar y soltar)"><Zap size={15} strokeWidth={1.8} /> Guardar y otro</button>}
+          {!f.id && <button type="button" className="q-btn q-btn--line" onClick={() => guardar(true)} title="Shift (tocar y soltar) o Ctrl+S"><Zap size={15} strokeWidth={1.8} /> Guardar y otro</button>}
           <button type="button" className="q-btn q-btn--primary" onClick={() => guardar(false)}><Check size={15} strokeWidth={2} /> <span><u>G</u>uardar</span></button>
         </footer>
       </div>
@@ -1328,16 +1349,21 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
   useEffect(() => {
     const onKey = (e) => {
       if (modal) return
-      const k = e.key.toLowerCase()
+      const k = String(e.key || '').toLowerCase()
+      const activo = document.activeElement
+      // sobre una fila, o con nada enfocado
+      const enLista = !activo || activo === document.body || activo.matches?.('.lf-lista tr')
       if (e.ctrlKey && k === 'f') { e.preventDefault(); buscaRef.current?.focus() }
       if (e.altKey && k === 'n') { e.preventDefault(); nuevo() }
-      if (sel && k === 'enter' && document.activeElement?.closest?.('.lf-lista')) { e.preventDefault(); modificar() }
-      if (sel && k === 'delete' && document.activeElement?.closest?.('.lf-lista')) { e.preventDefault(); eliminar() }
-      if (['arrowdown', 'arrowup'].includes(k) && document.activeElement?.closest?.('.lf-lista')) {
+      if (e.altKey && k === 'm') { e.preventDefault(); modificar() }
+      if (e.altKey && k === 'e') { e.preventDefault(); eliminar() }
+      if (sel && k === 'enter' && enLista) { e.preventDefault(); modificar() }
+      if (sel && k === 'delete' && enLista) { e.preventDefault(); eliminar() }
+      if (['arrowdown', 'arrowup'].includes(k) && enLista && ordenadas.length) {
         e.preventDefault()
         const i = ordenadas.findIndex((r) => r.d.id === selId)
         const n = ordenadas[Math.min(Math.max(i + (k === 'arrowdown' ? 1 : -1), 0), ordenadas.length - 1)]
-        if (n) setSelId(n.d.id)
+        if (n) { setSelId(n.d.id); document.getElementById(`lf-row-${n.d.id}`)?.focus() }
       }
     }
     document.addEventListener('keydown', onKey)
@@ -1347,6 +1373,8 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
   const cerrarModal = (huboCambios) => {
     if (huboCambios) setAviso({ tono: 'ok', texto: modal?.id ? 'Modificado.' : 'Registrado.' })
     setModal(null)
+    // de vuelta en la lista, para seguir con el teclado
+    if (selId) setTimeout(() => document.getElementById(`lf-row-${selId}`)?.focus(), 0)
   }
 
   const th = (c) => (
@@ -1366,8 +1394,8 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
         <div className="am-barra">
           <div className="am-barra__acciones" role="toolbar" aria-label="Acciones del libro">
             <button type="button" className="q-btn q-btn--primary" onClick={nuevo} title="Alt+N"><Plus size={15} strokeWidth={2.2} /> <span><u>N</u>uevo</span></button>
-            <button type="button" className="q-btn q-btn--line" onClick={() => modificar()} disabled={!sel} title="Enter o doble clic sobre la fila"><Pencil size={14} strokeWidth={1.8} /> Modificar</button>
-            <button type="button" className="q-btn q-btn--line am-btn-del" onClick={eliminar} disabled={!sel} title="Supr sobre la fila"><Trash2 size={14} strokeWidth={1.8} /> Eliminar</button>
+            <button type="button" className="q-btn q-btn--line" onClick={() => modificar()} disabled={!sel} title="Alt+M, Enter o doble clic sobre la fila"><Pencil size={14} strokeWidth={1.8} /> <span><u>M</u>odificar</span></button>
+            <button type="button" className="q-btn q-btn--line am-btn-del" onClick={eliminar} disabled={!sel} title="Alt+E o Supr sobre la fila"><Trash2 size={14} strokeWidth={1.8} /> <span><u>E</u>liminar</span></button>
             <span className="am-barra__sep" aria-hidden="true" />
             {libro && (
               <>
@@ -1450,7 +1478,7 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
               {ordenadas.length === 0 ? (
                 <tr><td colSpan={cols.length} className="am-vacio">{busca ? `Nada coincide con “${busca}”.` : `Sin comprobantes ${mes ? `en ${MESES[Number(mes) - 1].toLowerCase()}` : 'en el ejercicio'}. Cargá uno con Nuevo (Alt+N)${libro ? ' o importalo de Marangatu' : ''}.`}</td></tr>
               ) : ordenadas.map((r) => (
-                <tr key={r.d.id} className={`am-fila ${selId === r.d.id ? 'is-sel' : ''} ${r.s < 0 ? 'ct-neg' : ''}`} aria-selected={selId === r.d.id}
+                <tr key={r.d.id} id={`lf-row-${r.d.id}`} className={`am-fila ${selId === r.d.id ? 'is-sel' : ''} ${r.s < 0 ? 'ct-neg' : ''}`} aria-selected={selId === r.d.id}
                   tabIndex={0} onFocus={() => setSelId(r.d.id)}
                   onClick={() => setSelId(r.d.id)} onDoubleClick={() => modificar(r.d)}>
                   <td className="ct-mono">{r.d.numero}</td>

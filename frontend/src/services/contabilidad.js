@@ -302,6 +302,38 @@ export const formatearNumero = (txt) => {
   return s
 }
 
+const ANCHOS_NUMERO = [3, 3, 7]
+
+/**
+ * Máscara mientras se escribe: 0010011 → 001-001-1 y «20-5-» → 020-005-. Al borrar o corregir
+ * en el medio no reacomoda nada, para no mover el cursor.
+ */
+export const mascaraNumero = (txt, previo = '', alFinal = true) => {
+  const s = String(txt || '').replace(/[\s./]/g, '-').replace(/[^\d-]/g, '')
+  if (!alFinal || s.length < String(previo || '').length) return s
+  const partes = ['']
+  for (const c of s) {
+    const i = partes.length - 1
+    if (c === '-') {
+      if (partes[i] && i < 2) { partes[i] = partes[i].padStart(ANCHOS_NUMERO[i], '0'); partes.push('') }
+    } else if (partes[i].length < ANCHOS_NUMERO[i]) partes[i] += c
+    else if (i < 2) partes.push(c)
+  }
+  const u = partes.length - 1
+  return `${partes.join('-')}${u < 2 && partes[u].length === ANCHOS_NUMERO[u] ? '-' : ''}`
+}
+
+/** al salir del campo: 001-001-15 → 001-001-0000015, y 15 solo → prefijo + 0000015 */
+export const completarNumero = (txt, prefijo = '001-001-') => {
+  const s = String(txt || '').trim()
+  const d = s.replace(/\D/g, '')
+  if (!d || /[^\d-]/.test(s)) return s
+  // con las tres partes solo se rellena; un número corto sin establecimiento lleva el prefijo
+  const soloNumero = Number(d) > 0 && (d.length <= 3 || (d.length <= 6 && !d.startsWith('0')) || (d.length <= 7 && d.startsWith('000')))
+  const tresPartes = /^\d+-\d+-\d+$/.test(s) && !d.startsWith('000')
+  return soloNumero && !tresPartes ? `${prefijo}${d.padStart(7, '0')}` : formatearNumero(s)
+}
+
 export const numeroValido = (n) => /^\d{3}-\d{3}-\d{7}$/.test(n || '')
 export const timbradoValido = (t) => /^\d{8}$/.test(String(t || ''))
 
