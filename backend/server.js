@@ -6,6 +6,7 @@ import ExcelJS from 'exceljs';
 import XLSX from 'xlsx';
 import ocrRoutes from './routes/ocr.js';
 import controlPagosRoutes from './routes/control-pagos.js';
+import sifenRoutes from './routes/sifen.js';
 import { uploadErrorHandler } from './middleware/upload-handler.js';
 import { cotizacionDelDia, MONEDAS_DNIT, FUENTE_URL } from './services/cotizaciones-dnit.js';
 
@@ -1070,6 +1071,9 @@ app.use('/api/ocr', verifyToken, ocrRoutes);
 
 // ==================== CONTROL PAGOS ROUTES ====================
 app.use('/api/control-pagos', verifyToken, controlPagosRoutes);
+
+// ==================== SIFEN (factura electronica por CDC o XML) ====================
+app.use('/api/sifen', verifyToken, sifenRoutes);
 
 app.use(uploadErrorHandler);
 

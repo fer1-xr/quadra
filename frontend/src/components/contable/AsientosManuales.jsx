@@ -84,6 +84,14 @@ export function Buscador({ id, items, valor, onElegir, placeholder, inputRef, on
   const listaId = `${id}-lista`
 
   useEffect(() => { setTexto(elegido?.label || valor || '') }, [valor]) // eslint-disable-line react-hooks/exhaustive-deps
+  // el nombre puede llegar después que el RUC: se refresca si no se está escribiendo otra cosa
+  const etiqueta = elegido?.label || valor || ''
+  const etiquetaPrevia = useRef(etiqueta)
+  useEffect(() => {
+    const previa = etiquetaPrevia.current
+    etiquetaPrevia.current = etiqueta
+    setTexto((x) => (x === previa ? etiqueta : x))
+  }, [etiqueta])
 
   const q = normalizar(texto)
   const locales = useMemo(() => {
