@@ -1,13 +1,11 @@
 import React, { useMemo, useState } from 'react'
 import { useContable } from './ContableContext'
 import Reporte, { RangoFechas, Selector, Buscador, enRango, rangoEjercicio } from './Reporte'
-import { useCloudCollection } from '../../services/useCloudCollection'
 import {
   TIPOS, TIPOS_FISCALES, TIPOS_TIMBRADO, CATEGORIAS_ACTIVO, totalesDe, cuadroActivo, analizarRuc, gs, fechaCorta, hoyISO, n0,
-  numeroValido, timbradoValido, timbradoVigente
+  numeroValido, timbradoValido, timbradoVigente, correlatividad
 } from '../../services/contabilidad'
 import { cargaIrp, destinoIrp, enLibroIva, etiquetaDoc, sinClasificar, subtipoDe } from '../../services/irp'
-import { TIPOS_IMPUESTO, impuestoLabel, impuestosDe, sucursalesDe } from '../GestionClientes'
 
 /* ── utilidades ─────────────────────────────────────────────── */
 
@@ -25,72 +23,6 @@ const usePeriodo = (ejercicio) => {
     return { desde: e.desde, hasta: hoy.startsWith(String(ejercicio)) ? hoy : e.hasta }
   })
   return [r, setR, !r.desde || !r.hasta || r.desde > r.hasta]
-}
-
-/* ── Contribuyentes ─────────────────────────────────────────── */
-
-export function InfContribuyentes() {
-  const [clientes, , status] = useCloudCollection('cliente', 'quadra_clientes')
-  const [busca, setBusca] = useState('')
-  const [impuesto, setImpuesto] = useState('')
-  const [pago, setPago] = useState('')
-
-  const filas = useMemo(() => clientes
-    .filter((c) => contiene(`${c.ruc} ${c.razonSocial}`, busca))
-    .filter((c) => !impuesto || impuestosDe(c).includes(impuesto))
-    .filter((c) => !pago || (pago === 'aldia' ? c.pagoAlDia : !c.pagoAlDia))
-    .sort((a, b) => (a.razonSocial || '').localeCompare(b.razonSocial || '', 'es'))
-    .map((c) => {
-      const r = analizarRuc(c.ruc)
-      return {
-        id: c.id,
-        razon: c.razonSocial,
-        ruc: c.ruc,
-        dv: !c.ruc ? '' : r.formato ? (r.valido ? 'Correcto' : `Debería ser ${r.esperado}`) : 'Sin DV',
-        impuestos: impuestosDe(c).map(impuestoLabel).join(', '),
-        sucursales: sucursalesDe(c).length,
-        honorarios: n0(c.honorarios),
-        pago: c.pagoAlDia ? 'Al día' : 'Pendiente',
-        facturado: c.facturado ? 'Sí' : 'No',
-        _tono: c.pagoAlDia ? undefined : '#b42318'
-      }
-    }), [clientes, busca, impuesto, pago])
-
-  return (
-    <Reporte
-      titulo="Contribuyentes"
-      lede="Tu cartera de clientes con su RUC, los impuestos que liquidan, sucursales y el estado de honorarios. Útil para revisar la cartera o mandarla a quien te ayuda."
-      equation={[{ v: 'Cartera' }, { op: '=' }, { v: 'Σ', sub: 'clientes' }]}
-      caption="clientes cargados en Gestión de Clientes"
-      status={status}
-      filtros={<>
-        <Buscador label="Contribuyente" value={busca} onChange={setBusca} />
-        <Selector label="Impuesto" value={impuesto} onChange={setImpuesto} opciones={[['', 'Todos'], ...TIPOS_IMPUESTO.map((t) => [t.id, t.label])]} />
-        <Selector label="Honorarios" value={pago} onChange={setPago} opciones={[['', 'Todos'], ['aldia', 'Al día'], ['pendiente', 'Pendientes']]} />
-      </>}
-      figuras={[
-        { label: 'Contribuyentes', value: filas.length },
-        { label: 'Con IVA', value: filas.filter((f) => /IVA/.test(f.impuestos)).length },
-        { label: 'Honorarios del mes', value: gs(sumar(filas, 'honorarios')) },
-        { label: 'Honorarios pendientes', value: filas.filter((f) => f.pago === 'Pendiente').length, tone: filas.some((f) => f.pago === 'Pendiente') ? 'err' : 'ok' }
-      ]}
-      cols={[
-        { k: 'razon', t: 'Razón social', w: 3, ancho: true },
-        { k: 'ruc', t: 'RUC', w: 1.2, mono: true },
-        { k: 'dv', t: 'Dígito verif.', w: 1.1 },
-        { k: 'impuestos', t: 'Impuestos', w: 2.6 },
-        { k: 'sucursales', t: 'Suc.', w: 0.6, der: true },
-        { k: 'honorarios', t: 'Honorarios', w: 1.2, monto: true },
-        { k: 'pago', t: 'Pago', w: 0.9 },
-        { k: 'facturado', t: 'Facturado', w: 0.9 }
-      ]}
-      filas={filas}
-      total={filas.length ? { razon: `${filas.length} contribuyentes`, honorarios: sumar(filas, 'honorarios') } : null}
-      lineas={['Cartera de clientes', `Situación al ${fechaCorta(hoyISO())}`]}
-      nombreArchivo={`Contribuyentes ${hoyISO()}`}
-      vacio={{ titulo: 'Sin contribuyentes', texto: 'Cargá clientes en Gestión de Clientes o probá con otros filtros.' }}
-    />
-  )
 }
 
 /* ── Retenciones ────────────────────────────────────────────── */
@@ -432,6 +364,7 @@ export function problemasDe(d, todos, timbrados, imps) {
     if (!m) out.push({ sev: 'aviso', texto: 'Timbrado no registrado en Configuraciones' })
     else if (d.fecha && !timbradoVigente(m, d.fecha)) out.push({ sev: 'error', texto: 'Timbrado vencido a la fecha del documento' })
   }
+  if (t.emitido) correlatividad(d, todos).errores.forEach((texto) => out.push({ sev: 'error', texto }))
   if (t.lado === 'compra' && !d.gasto && enLibroIva(d)) out.push({ sev: 'aviso', texto: 'Tipo de gasto sin clasificar' })
   if (imps && cargaIrp({ impuestos: imps }) && sinClasificar(d, imps)) out.push({ sev: 'aviso', texto: destinoIrp(d, imps) === 'rgc' ? 'Ganancia de capital sin distribuir en el Formulario 516' : 'Sin concepto para el IRP' })
   return out

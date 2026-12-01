@@ -3,12 +3,12 @@ import { createPortal } from 'react-dom'
 import axios from 'axios'
 import { Plus, Pencil, Trash2, X, Check, ChevronUp, ChevronDown, AlertTriangle, QrCode, Info, BadgeCheck, ExternalLink, Search } from 'lucide-react'
 import { useContable } from './ContableContext'
-import { MontoInput, MesStepper, SyncEstado, InfoCarga } from './ui'
+import { MontoInput, MesStepper, SyncEstado, InfoCarga, fueraDe } from './ui'
 import { Buscador } from './AsientosManuales'
 import { API_BASE_URL, authHeaders } from '../../services/api'
 import {
   TIPOS, CTA, totalesDe, lineasDe, gs, fechaCorta, hoyISO, formatearNumero, numeroValido, timbradoValido,
-  siguienteNumero, timbradoVigente, analizarRuc, n0, leerCDC, formatearCDC, fechaRapida, dvRuc, MESES,
+  siguienteNumero, correlatividad, timbradoVigente, analizarRuc, n0, leerCDC, formatearCDC, fechaRapida, dvRuc, MESES,
   TIPOS_GASTO
 } from '../../services/contabilidad'
 import '../../styles/AsientosManuales.css'
@@ -256,6 +256,7 @@ function ModalNotaCredito({ inicial, onCerrar, mesRef }) {
     if (!f.tipoTimbrado) errs.push('Elegí el tipo de comprobante (preimpreso, electrónico o autoimpresor).')
     if (!d.fecha) errs.push('Indicá la fecha (podés escribir solo el día, p. ej. «15»).')
     else if (!d.fecha.startsWith(String(ejercicio))) errs.push(`La fecha tiene que estar dentro del ejercicio ${ejercicio}.`)
+    if (t.emitido) errs.push(...correlatividad(d, otros).errores)
     if (!numeroValido(d.numero)) errs.push('El número de N.C. tiene el formato 001-001-0000001.')
     if (!analizarRuc(d.personaRuc).formato) errs.push(`Indicá el RUC del ${quien.toLowerCase()}.`)
     if (!String(d.personaNombre || '').trim()) errs.push(`Escribí el nombre o razón social del ${quien.toLowerCase()}.`)
@@ -351,7 +352,7 @@ function ModalNotaCredito({ inicial, onCerrar, mesRef }) {
   )
 
   return createPortal(
-    <div className="q-content am-overlay nc-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onCerrar(false) }}>
+    <div className="q-content am-overlay nc-overlay" role="presentation" onMouseDown={(e) => fueraDe(e, () => onCerrar(false))}>
       <div className="nc-modal" role="dialog" aria-modal="true" aria-labelledby="nc-titulo">
         <header className="nc-modal__head">
           <h2 id="nc-titulo">{f.id ? 'Modificar' : 'Registrar'} nota de crédito {esCompra ? 'compra' : 'venta'}</h2>

@@ -40,6 +40,15 @@ export async function rucDnitExacto(ruc) {
   return lista.find((r) => r.base === base) || null
 }
 
+/** una página del padrón completo, ordenado por RUC, a partir del RUC `desde` (sin incluirlo) */
+export async function listarRucDnit(desde = '', limite = 100) {
+  let c = supabase.from('ruc_dnit').select('ruc, dv, nombre, estado').order('ruc').limit(limite)
+  if (desde) c = c.gt('ruc', desde)
+  const { data, error } = await c
+  if (error) throw error
+  return (data || []).map((r) => ({ ruc: `${r.ruc}-${r.dv}`, base: r.ruc, dv: r.dv, nombre: r.nombre, estado: r.estado }))
+}
+
 /** resultados del padrón para lo que el usuario va escribiendo (con espera de 250 ms) */
 export function useRucDnit(texto, limite = 8) {
   const [estado, setEstado] = useState({ q: '', resultados: [], cargando: false })

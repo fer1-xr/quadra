@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import PageHead from '../PageHead'
 import { useContable } from './ContableContext'
-import { MontoInput, CuentaSelect, AsientoPreview, exportarExcel, esDisponibilidad, MesStepper, SyncEstado } from './ui'
+import { MontoInput, CuentaSelect, AsientoPreview, exportarExcel, esDisponibilidad, MesStepper, SyncEstado, fueraDe } from './ui'
 import { Buscador } from './AsientosManuales'
 import { API_BASE_URL, authHeaders } from '../../services/api'
 import { authService } from '../../services/authService'
@@ -282,7 +282,7 @@ function ModalRecibo({ inicial, onCerrar, mesRef }) {
   const ptoRef = useRef(null)
 
   return createPortal(
-    <div className="q-content am-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onCerrar(false) }}>
+    <div className="q-content am-overlay" role="presentation" onMouseDown={(e) => fueraDe(e, () => onCerrar(false))}>
       <div className="am-modal rc-modal" role="dialog" aria-modal="true" aria-labelledby="rc-titulo">
         <header className="am-modal__head">
           <h2 id="rc-titulo" className="am-modal__title">{f.id ? 'Modificar' : 'Agregar nuevo'} {c.uno}</h2>

@@ -143,6 +143,11 @@ export function SyncEstado({ status }) {
   )
 }
 
+/** clic en el fondo de una ventana: la cierra, salvo que el clic sea en la barra de desplazamiento */
+export const fueraDe = (e, cerrar) => {
+  if (e.target === e.currentTarget && e.clientX < e.currentTarget.clientWidth) cerrar()
+}
+
 export const enPeriodo = (fecha, ejercicio, mes) =>
   String(fecha || '').startsWith(mes ? `${ejercicio}-${mes}` : String(ejercicio))
 

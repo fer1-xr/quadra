@@ -793,3 +793,15 @@
 }
 .clientes-limite p { margin: 0; font-size: 13px; }
 .clientes-limite .btn-add-cliente { margin-bottom: 0; }
+
+/* sucursales: una fila por establecimiento */
+.sucursales-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 10px; }
+.sucursales-barra .form-hint { margin: 0; flex: 1 1 320px; }
+.q-app .q-content .btn-sucursal { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; font-size: 13px; }
+.sucursal-row { grid-template-columns: 90px minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr) 34px; }
+.sucursal-row--cab { font-size: 12px; font-weight: 550; color: var(--q-ink-3); }
+@media (max-width: 760px) {
+  .sucursal-row { grid-template-columns: 80px minmax(0, 1fr) 34px; }
+  .sucursal-row > input:nth-of-type(3), .sucursal-row > input:nth-of-type(4) { grid-column: 1 / 3; }
+  .sucursal-row--cab { display: none; }
+}

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import axios from 'axios'
 import { Plus, Pencil, Trash2, X, Check, ChevronUp, ChevronDown, AlertTriangle, Search } from 'lucide-react'
 import { useContable } from './ContableContext'
-import { MontoInput, MesStepper, SyncEstado, InfoCarga } from './ui'
+import { MontoInput, MesStepper, SyncEstado, InfoCarga, fueraDe } from './ui'
 import { Buscador } from './AsientosManuales'
 import { API_BASE_URL, authHeaders } from '../../services/api'
 import {
@@ -346,7 +346,7 @@ function ModalRetencion({ inicial, onCerrar, mesRef }) {
   )
 
   return createPortal(
-    <div className="q-content am-overlay nc-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onCerrar(false) }}>
+    <div className="q-content am-overlay nc-overlay" role="presentation" onMouseDown={(e) => fueraDe(e, () => onCerrar(false))}>
       <div className="nc-modal rt-modal" role="dialog" aria-modal="true" aria-labelledby="rt-titulo">
         <header className="nc-modal__head">
           <h2 id="rt-titulo">{f.id ? 'Modificar' : 'Agregar'} retención {emitida ? 'emitida' : 'recibida'}</h2>

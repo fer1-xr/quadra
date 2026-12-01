@@ -7,7 +7,7 @@ import {
   formularioDe, estructuraDe, calcularFormulario, nombreDeclarante,
   avisosFormulario, casillasCargables, periodoDe, RESUMEN
 } from '../../services/formularios'
-import { MontoInput } from './ui'
+import { MontoInput, fueraDe } from './ui'
 import { SYNC_LABELS } from '../../services/useCloudCollection'
 import { pdfFormulario, excelFormulario } from './formularioOficial'
 import '../../styles/AsientosManuales.css'
@@ -24,7 +24,7 @@ const SIN_DATOS = {}
 export default function DescargaFormulario({ id, onCerrar }) {
   const f = formularioDe(id)
   const e = estructuraDe(id)
-  const { comprobantes, formularios, contribuyente, ejercicio: ejCliente } = useContable()
+  const { comprobantes, formularios, contribuyente, plan, ejercicio: ejCliente } = useContable()
   const mensual = f.periodo === 'mensual'
   const [anio, setAnio] = useState(ejCliente)
   const [mes, setMes] = useState(() => {
@@ -79,8 +79,9 @@ export default function DescargaFormulario({ id, onCerrar }) {
     impuestos: contribuyente.impuestos || [],
     ruc: analizarRuc(contribuyente.ruc).base || String(contribuyente.ruc || '').split('-')[0],
     manual: { ...guardado[f.numero], [periodo]: borrador },
-    manual120: guardado['120']
-  }), [comprobantes.items, anio, mes, contribuyente, guardado, f.numero, periodo, borrador])
+    manual120: guardado['120'],
+    plan
+  }), [plan, comprobantes.items, anio, mes, contribuyente, guardado, f.numero, periodo, borrador])
   const valores = useMemo(() => (cargando ? {} : calcularFormulario(id, datos)), [cargando, id, datos])
   const avisos = useMemo(() => (cargando ? [] : avisosFormulario(id, valores, datos)), [cargando, id, valores, datos])
   const anios = Array.from({ length: 6 }, (_, i) => ejCliente + 1 - i)
@@ -123,7 +124,7 @@ export default function DescargaFormulario({ id, onCerrar }) {
   const usadas = extras.filter((c) => borrador[c.casilla] !== undefined && borrador[c.casilla] !== '').length
 
   return createPortal(
-    <div className="q-content am-overlay" role="presentation" onMouseDown={(ev) => { if (ev.target === ev.currentTarget) cerrar() }}>
+    <div className="q-content am-overlay" role="presentation" onMouseDown={(ev) => fueraDe(ev, () => cerrar())}>
       <div className="am-modal fm-modal" role="dialog" aria-modal="true" aria-labelledby="fm-titulo" ref={panel}>
         <header className="am-modal__head">
           <h2 id="fm-titulo" className="am-modal__title">Formulario {f.numero} · {f.nombre}</h2>

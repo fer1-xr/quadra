@@ -149,3 +149,6 @@
 @media (max-width: 520px) {
   .fm-campo { grid-template-columns: 1fr; gap: 4px; }
 }
+
+/* informes financieros: gráfico debajo de la tabla */
+.q-app .q-content .rp-fin { display: grid; gap: 10px; padding: 14px 18px 12px; }

@@ -2,9 +2,29 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { useCloudCollection } from '../../services/useCloudCollection'
 import { supabase } from '../../services/supabaseClient'
 import { armarPlan, nuevoId, analizarRuc, TIPOS, indiceTimbrados } from '../../services/contabilidad'
+import { cuentaDePersona } from '../../services/cuentasPorRuc'
 
 const Ctx = createContext(null)
 export const useContable = () => useContext(Ctx)
+
+/**
+ * Cuenta habitual de una persona: la que tiene asignada en Personas; si no, la que se usó
+ * la última vez; si no, la del catálogo de proveedores conocidos. undefined si no hay ninguna.
+ */
+export const useCuentaHabitual = () => {
+  const { personas, comprobantes, plan, contribuyente } = useContable()
+  return (ruc, tipo, nombre = '') => {
+    if (!ruc) return undefined
+    const defecto = TIPOS[tipo]?.cuenta
+    const p = personas.items.find((x) => x.ruc === ruc)
+    const de = cuentaDePersona(p, ruc, TIPOS[tipo]?.lado, String(contribuyente.clienteId), (c) => plan.some((x) => x.codigo === c && x.imputable), nombre)
+    if (de.origen === 'asignada') return de.cuenta
+    const previa = comprobantes.items
+      .filter((d) => d.personaRuc === ruc && d.tipo === tipo && d.cuenta && d.cuenta !== defecto)
+      .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0]?.cuenta
+    return previa || de.cuenta || undefined
+  }
+}
 
 /* ── auditoría ──────────────────────────────────────────────── */
 

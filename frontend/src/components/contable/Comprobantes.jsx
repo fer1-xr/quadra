@@ -6,7 +6,7 @@ import {
   FileSpreadsheet, FileDown, Sparkles, ScanLine, Split, Wand2, RefreshCw, Zap, BadgeCheck
 } from 'lucide-react'
 import PageHead from '../PageHead'
-import { useContable } from './ContableContext'
+import { useContable, useCuentaHabitual } from './ContableContext'
 import { MontoInput, AsientoPreview, exportarExcel, MesStepper, SyncEstado, InfoCarga } from './ui'
 import { Buscador } from './AsientosManuales'
 import { rucDnitExacto } from '../../services/rucDnit'
@@ -15,7 +15,7 @@ import { API_BASE_URL, authHeaders } from '../../services/api'
 import { consultarSifen, leerXmlSifen } from '../../services/sifen'
 import {
   TIPOS, CTA, totalesDe, lineasDe, gs, fechaCorta, hoyISO, formatearNumero, numeroValido, timbradoValido,
-  siguienteNumero, timbradoVigente, analizarRuc, n0, MESES, leerCDC, formatearCDC, fechaRapida, dvRuc,
+  siguienteNumero, correlatividad, timbradoVigente, analizarRuc, n0, MESES, leerCDC, formatearCDC, fechaRapida, dvRuc,
   TIPOS_GASTO, etiquetaGasto
 } from '../../services/contabilidad'
 import { leerLibro } from '../../services/importarLibro'
@@ -169,6 +169,10 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
   const archivoXml = useRef(null)
   const panel = useRef(null)
   const primerCampo = useRef(null)
+  const cuentaHabitual = useCuentaHabitual()
+  // cuenta puesta por Quadra según la persona: se puede reemplazar al elegir otra
+  const cuentaAuto = useRef('')
+  const [ultimo, setUltimo] = useState('')
 
   const t = TIPOS[f.tipo]
   const esCompra = t.lado === 'compra'
@@ -196,6 +200,9 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
   const otros = comprobantes.items.filter((d) => d.id !== f.id)
 
   const misTimbrados = timbrados.items.filter((m) => m.tipo === t.timbradoTipo)
+  const timbradoSel = misTimbrados.find((m) => m.numero === f.timbrado && String(f.numero || '').startsWith(`${m.establecimiento}-${m.punto}-`)) || misTimbrados.find((m) => m.numero === f.timbrado)
+  // ventas: numeración y fechas correlativas
+  const correl = t.emitido && sub.timbrado ? correlatividad(doc, otros, timbradoSel) : { errores: [], avisos: [], ultima: null }
 
   // avisos en vivo
   const repetido = f.numero && f.personaRuc
@@ -245,6 +252,11 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
       const destino = pendiente || document.getElementById('lf-cond')
       if (destino) { destino.focus(); destino.select?.(); return }
     }
+    // factura en papel: del CDC vacío se pasa directo al timbrado (lo de en medio ya viene puesto)
+    if (actual?.id === 'lf-cdc' && !f.cdc && esCompra && !irp) {
+      const timb = document.getElementById('lf-timbrado')
+      if (timb) { timb.focus(); timb.select?.(); return }
+    }
     // con el proveedor tomado del timbrado, del número se pasa directo a la fecha
     if (actual?.id === 'lf-numero' && porTimbrado && f.personaRuc === porTimbrado.ruc) {
       const fecha = document.getElementById('lf-fecha')
@@ -265,11 +277,20 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     const previo = otros
       .filter((d) => d.personaRuc === ruc && TIPOS[d.tipo]?.lado === t.lado && d.tipo !== 'nc-compra' && d.tipo !== 'nc-venta')
       .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0]
-    if (!previo) { setSugerido(null); return base }
+    const persona = personas.items.find((x) => x.ruc === ruc)
     const c = { ...base }
+    if (persona?.tipoDoc && persona.tipoDoc !== 'ruc') c.personaIdTipo = persona.tipoDoc
+    else if (c.personaIdTipo && c.personaIdTipo !== 'ruc') c.personaIdTipo = 'ruc'
     const usados = []
+    // la cuenta de la persona (Personas, última carga o proveedor conocido), si no se eligió otra a mano
+    if (base.cuenta === TIPOS[base.tipo].cuenta || base.cuenta === cuentaAuto.current) {
+      const habitual = cuentaHabitual(ruc, t.lado, base.personaNombre)
+      c.cuenta = habitual || TIPOS[base.tipo].cuenta
+      cuentaAuto.current = habitual || ''
+      if (habitual) usados.push('cuenta')
+    }
+    if (!previo) { setSugerido(null); return c }
     if (esCompra && !base.timbrado && previo.timbrado) { c.timbrado = previo.timbrado; c.tipoTimbrado = previo.tipoTimbrado || c.tipoTimbrado; usados.push('timbrado') }
-    if (previo.cuenta && base.cuenta === TIPOS[base.tipo].cuenta) { c.cuenta = previo.cuenta; usados.push('cuenta') }
     if (previo.condicion) { c.condicion = previo.condicion; c.cuentaPago = previo.cuentaPago || CTA.CAJA; usados.push('condición') }
     // en IRP, el mismo proveedor suele ser el mismo concepto
     if (irp && !base.conceptoIrp && conceptoIrpDe(previo) && String(base.imputaA).startsWith('irp')) {
@@ -485,15 +506,25 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
   }
 
   // timbrado propio y número siguiente en ventas
-  const elegirTimbradoPropio = (numero, tipo = f.tipo) => {
-    const tim = timbrados.items.find((m) => m.numero === numero && m.tipo === TIPOS[tipo].timbradoTipo)
-    set({ timbrado: numero, numero: tim ? siguienteNumero(tim, otros) : f.numero, tipoTimbrado: f.tipoTimbrado })
+  const elegirTimbradoPropio = (id) => {
+    const tim = misTimbrados.find((m) => m.id === id)
+    set({ timbrado: tim ? tim.numero : '', numero: tim ? siguienteNumero(tim, otros) : f.numero })
   }
+  const cargandoVentas = timbrados.status === 'loading' || comprobantes.status === 'loading'
   useEffect(() => {
-    if (!t.emitido || f.id || f.timbrado || !sub.timbrado) return
-    const vig = misTimbrados.find((m) => timbradoVigente(m, f.fecha || hoyISO())) || misTimbrados[0]
-    if (vig) elegirTimbradoPropio(vig.numero)
-  }, [f.tipo, f.subtipo]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!t.emitido || f.id || f.timbrado || !sub.timbrado || cargandoVentas) return
+    // el timbrado vigente que se usó en la última carga; si no hay ninguno registrado, el de la última venta
+    const recientes = otros.filter((d) => d.tipo === f.tipo && d.timbrado && numeroValido(d.numero))
+      .sort((x, y) => (y.creadoEn || '').localeCompare(x.creadoEn || '') || (y.fecha || '').localeCompare(x.fecha || ''))
+    const usoDe = (m) => { const i = recientes.findIndex((d) => d.timbrado === m.numero && d.numero.startsWith(`${m.establecimiento}-${m.punto}-`)); return i < 0 ? Infinity : i }
+    const orden = [...misTimbrados].sort((x, y) => usoDe(x) - usoDe(y))
+    const vig = orden.find((m) => timbradoVigente(m, f.fecha || hoyISO())) || orden[0]
+    if (vig) elegirTimbradoPropio(vig.id)
+    else if (recientes[0]) {
+      const [establecimiento, punto] = recientes[0].numero.split('-')
+      set({ timbrado: recientes[0].timbrado, tipoTimbrado: recientes[0].tipoTimbrado || f.tipoTimbrado, numero: siguienteNumero({ numero: recientes[0].timbrado, establecimiento, punto, tipo: t.timbradoTipo }, otros) })
+    }
+  }, [f.tipo, f.subtipo, cargandoVentas, misTimbrados.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const traerCotizacion = async () => {
     if (f.moneda === 'PYG') return
@@ -524,7 +555,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     if (sub.timbrado && !timbradoValido(d.timbrado)) errs.push('El timbrado tiene 8 dígitos.')
     if (sub.timbrado && !numeroValido(d.numero)) errs.push('El número tiene el formato 001-001-0000001.')
     if (!sub.timbrado && !d.numero) errs.push('Indicá el número del comprobante.')
-    if (conRuc && !analizarRuc(d.personaRuc).formato) errs.push(`Indicá el RUC del ${quien.toLowerCase()}.`)
+    if (conRuc && (!f.personaIdTipo || f.personaIdTipo === 'ruc') && !analizarRuc(d.personaRuc).formato) errs.push(`Indicá el RUC del ${quien.toLowerCase()}.`)
     if (!conRuc && f.personaIdTipo !== 'innominado' && !String(d.personaRuc || '').trim()) errs.push(`Indicá el documento del ${quien.toLowerCase()}.`)
     if (sub.otro && !String(f.otroDoc || '').trim()) errs.push('Indicá qué documento es.')
     if (esRsp && esFactura && !concepto) errs.push(`Elegí el tipo de ${esCompra ? 'egreso' : 'ingreso'} para el IRP.`)
@@ -537,6 +568,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     if (t.asociado && d.asociado && !numeroValido(formatearNumero(d.asociado))) errs.push('La factura asociada tiene el formato 001-001-0000001.')
     if (d.caracter === 'rectificativa' && !numeroValido(formatearNumero(d.asociado))) errs.push('Si es rectificativa, indicá la factura original que corrige (formato 001-001-0000001).')
     if (repetido) errs.push(`Ya está cargado: ${TIPOS[repetido.tipo].label.toLowerCase()} ${repetido.numero} del ${fechaCorta(repetido.fecha)}.`)
+    if (t.emitido && sub.timbrado) errs.push(...correlatividad(d, otros, timbradoSel).errores)
     if (errs.length) { setErrores(errs); setTab(errs.length === 1 && errs[0].startsWith('La distribución') ? 'distribucion' : 'encabezado'); return }
 
     if (conRuc) personas.asegurar(d.personaRuc, d.personaNombre.trim(), esCompra ? 'proveedor' : 'cliente')
@@ -564,20 +596,47 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     // guardar y seguir: conserva tipo, fecha, moneda; en ventas también el timbrado
     const base = { ...formVacio(f.tipo, f.fecha), moneda: f.moneda, cambio: f.cambio, tipoTimbrado: f.tipoTimbrado, ...(irp ? { ...camposIrp(contribuyente), imputaA: f.imputaA, subtipo: f.subtipo, comprador: f.comprador, rubroCapital: f.rubroCapital } : {}) }
     if (t.emitido && f.timbrado && sub.timbrado) {
-      const tim = misTimbrados.find((m) => m.numero === f.timbrado)
+      const [establecimiento, punto] = String(d.numero).split('-')
       base.timbrado = f.timbrado
-      base.numero = tim ? siguienteNumero(tim, [...otros, { ...resto }]) : ''
+      base.numero = siguienteNumero(timbradoSel || { numero: f.timbrado, establecimiento, punto, tipo: t.timbradoTipo }, [...otros, { ...resto }])
     }
     setF(base)
     pedidoSifen.current++
     setSifen(null)
     setCargados((n) => n + 1)
+    setUltimo(`${d.numero} · ${d.personaNombre.trim()}`)
+    cuentaAuto.current = ''
     setSugerido(null)
     setPersonaNueva(false)
     setPorTimbrado(null)
     setTab('encabezado')
     setTimeout(() => (t.emitido ? document.getElementById('lf-persona') : primerCampo.current)?.focus(), 0)
   }
+
+  // Mayús sola (tocar y soltar) guarda; con otra tecla o con el mouse sigue siendo Mayús
+  const toqueMayus = useRef(0)
+  const guardarRef = useRef(() => {})
+  guardarRef.current = () => guardar(!f.id)
+  useEffect(() => {
+    const baja = (e) => { toqueMayus.current = e.key === 'Shift' && !e.ctrlKey && !e.altKey && !e.metaKey ? (e.repeat ? 0 : Date.now()) : 0 }
+    const sube = (e) => {
+      if (e.key !== 'Shift') return
+      const desde = toqueMayus.current
+      toqueMayus.current = 0
+      if (desde && Date.now() - desde < 500) guardarRef.current()
+    }
+    const anular = () => { toqueMayus.current = 0 }
+    document.addEventListener('keydown', baja, true)
+    document.addEventListener('keyup', sube, true)
+    document.addEventListener('pointerdown', anular, true)
+    window.addEventListener('blur', anular)
+    return () => {
+      document.removeEventListener('keydown', baja, true)
+      document.removeEventListener('keyup', sube, true)
+      document.removeEventListener('pointerdown', anular, true)
+      window.removeEventListener('blur', anular)
+    }
+  }, [])
 
   // atajos de la ventana
   useEffect(() => {
@@ -724,12 +783,12 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
   }
 
   return createPortal(
-    <div className="q-content am-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onCerrar(cargados > 0) }}>
+    <div className="q-content am-overlay lf-overlay" role="presentation">
       <div className="am-modal lf-modal" role="dialog" aria-modal="true" aria-labelledby="lf-titulo" ref={panel}>
         <header className="am-modal__head">
           <div>
-            {cargados > 0 && <p className="am-modal__eyebrow">{cargados} cargados</p>}
             <h2 id="lf-titulo" className="am-modal__title">{f.id ? 'Modificar' : 'Registrar'} {irp && esFactura ? (esCompra ? 'egreso' : 'ingreso') : t.label.toLowerCase()}</h2>
+            {cargados > 0 && <p className="am-modal__eyebrow lf-ultimo" role="status"><Check size={13} strokeWidth={2.4} aria-hidden="true" /> {cargados} {cargados === 1 ? 'guardado' : 'guardados'} · último {ultimo}</p>}
           </div>
           <button type="button" className="q-ghost-icon" onClick={() => onCerrar(cargados > 0)} aria-label="Cerrar"><X size={18} strokeWidth={1.7} /></button>
         </header>
@@ -869,7 +928,6 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                       <select id="lf-gasto" className="q-input ct-select" value={f.gasto || 'directo'} onChange={(e) => set({ gasto: e.target.value })} {...nav}>
                         {TIPOS_GASTO.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
                       </select>
-                      {!irp && <small className="ct-hint">{TIPOS_GASTO.find((g) => g.id === (f.gasto || 'directo'))?.ayuda}</small>}
                     </div>
                   )}
                   {sub.timbrado && <>
@@ -882,10 +940,10 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                   <div className="q-field">
                     <label className="q-label" htmlFor="lf-timbrado">Timbrado</label>
                     {t.emitido && misTimbrados.length > 0 ? (
-                      <select id="lf-timbrado" className="q-input ct-select" value={f.timbrado} onChange={(e) => elegirTimbradoPropio(e.target.value)} {...nav}>
+                      <select id="lf-timbrado" className="q-input ct-select" value={timbradoSel?.id || (f.timbrado ? 'otro' : '')} onChange={(e) => elegirTimbradoPropio(e.target.value)} {...nav}>
                         <option value="">Elegí…</option>
-                        {f.timbrado && !misTimbrados.some((m) => m.numero === f.timbrado) && <option value={f.timbrado}>{f.timbrado} · sin registrar</option>}
-                        {misTimbrados.map((m) => <option key={m.id} value={m.numero}>{m.numero} · {m.establecimiento}-{m.punto}{timbradoVigente(m, f.fecha || hoyISO()) ? '' : ' (vencido)'}</option>)}
+                        {f.timbrado && !timbradoSel && <option value="otro">{f.timbrado} · sin registrar</option>}
+                        {misTimbrados.map((m) => <option key={m.id} value={m.id}>{m.numero} · {m.establecimiento}-{m.punto}{timbradoVigente(m, f.fecha || hoyISO()) ? '' : ' (vencido)'}</option>)}
                       </select>
                     ) : (
                       <input id="lf-timbrado" className={`q-input q-input--num ${timbradoDeOtro ? 'is-warn' : ''}`} inputMode="numeric" maxLength={8} value={f.timbrado} placeholder="12345678"
@@ -898,11 +956,12 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                     )}
                   </div>
                   </>}
-                  <div className="q-field">
+                  <div className={`q-field ${t.emitido && !irp ? 'lf-span-2' : ''}`}>
                     <label className="q-label" htmlFor="lf-numero">{f.tipo.startsWith('nc') ? 'Nota de crédito' : f.tipo.startsWith('nd') ? 'Nota de débito' : sub.id === 'factura' ? 'Factura' : 'Comprobante'} Nº</label>
-                    <input id="lf-numero" className={`q-input q-input--num ${repetido ? 'is-invalid' : ''}`} value={f.numero} placeholder={sub.timbrado ? '001-001-0000001' : ''}
+                    <input id="lf-numero" className={`q-input q-input--num ${repetido || correl.errores.length ? 'is-invalid' : ''}`} value={f.numero} placeholder={sub.timbrado ? '001-001-0000001' : ''}
                       onChange={(e) => set({ numero: e.target.value })} onBlur={() => set({ numero: doc.numero })}
                       data-nav onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); set({ numero: doc.numero }); siguiente(e.currentTarget) } }} />
+                    {correl.ultima && <small className="ct-hint">Última: {correl.ultima.numero} del {fechaCorta(correl.ultima.fecha)}</small>}
                   </div>
 
                   {irp && (
@@ -1032,9 +1091,9 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                       <label className="q-label" htmlFor="lf-asoc">{t.asociado ? 'Factura asociada' : 'Factura original que rectifica'}</label>
                       <input id="lf-asoc" className="q-input q-input--num" value={f.asociado} placeholder="001-001-0000001" onChange={(e) => set({ asociado: e.target.value })} onBlur={() => set({ asociado: formatearNumero(f.asociado) })} {...nav} />
                     </div>
-                  ) : irp ? null : <div />}
+                  ) : irp ? null : <div className="lf-hueco" />}
 
-                  {conAsiento && <div className="q-field lf-span-2">
+                  {conAsiento && <div className="q-field lf-media">
                     <label className="q-label" htmlFor="lf-cuenta">Cuenta</label>
                     {f.imputaciones.length ? (
                       <button type="button" className="q-input lf-repartida" onClick={() => setTab(ladoNeto(f.tipo))} data-nav onKeyDown={alEnter}>
@@ -1047,29 +1106,43 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                         placeholder="Código o nombre" ariaLabel="Cuenta de imputación" inputProps={{ 'data-nav': true }} />
                     )}
                   </div>}
-                  <div className={`q-field ${conAsiento ? 'lf-span-2' : 'lf-span-4'}`}>
+                  <div className={`q-field ${conAsiento ? 'lf-media' : 'lf-span-4'}`}>
                     <label className="q-label" htmlFor="lf-obs">Observación</label>
                     <input id="lf-obs" className="q-input" value={f.concepto} onChange={(e) => set({ concepto: e.target.value })} {...nav} />
                   </div>
                 </div>
               </div>
 
-              {/* liquidación en vivo */}
-              <aside className="lf-liq" aria-label="Liquidación del comprobante">
-                <p className="lf-liq__title">Liquidación</p>
-                <dl>
-                  <div><dt>Gravado 10%</dt><dd className="ct-num">{gs(x.base10)}</dd></div>
-                  <div><dt>IVA 10%</dt><dd className="ct-num">{gs(x.iva10)}</dd></div>
-                  <div><dt>Gravado 5%</dt><dd className="ct-num">{gs(x.base5)}</dd></div>
-                  <div><dt>IVA 5%</dt><dd className="ct-num">{gs(x.iva5)}</dd></div>
-                  <div><dt>Exentas</dt><dd className="ct-num">{gs(x.ex)}</dd></div>
-                  <div className="lf-liq__iva"><dt>Total IVA</dt><dd className="ct-num">{gs(x.iva10 + x.iva5)}</dd></div>
+              {/* previsualización del comprobante, para controlar antes de guardar */}
+              <div className="lf-lado">
+              <aside className="lf-liq lf-ticket" aria-label="Control del comprobante">
+                <p className="lf-ticket__cab">{irp && esFactura && sub.id !== 'factura' ? etiquetaDoc(f) : t.label}</p>
+                <div className="lf-ticket__razon">
+                  <b>{esCompra ? 'Razón social' : 'Cliente'}</b>
+                  <strong className={f.personaNombre ? '' : 'is-vacio'}>{f.personaNombre || '—'}</strong>
+                </div>
+                <dl className="lf-ticket__datos">
+                  <div><dt>{conRuc && (!f.personaIdTipo || f.personaIdTipo === 'ruc') ? 'RUC' : 'Documento'}</dt><dd>{f.personaRuc || '—'}</dd></div>
+                  <div><dt>Fecha</dt><dd>{f.fecha ? fechaCorta(f.fecha) : '—'}</dd></div>
+                  {sub.timbrado && <div><dt>Timbrado</dt><dd>{f.timbrado || '—'}</dd></div>}
+                  <div><dt>{esFactura && sub.id === 'factura' ? 'Factura Nº' : 'Número'}</dt><dd>{doc.numero || '—'}</dd></div>
+                  <div><dt>Condición</dt><dd>{f.condicion === 'credito' ? 'Crédito' : 'Contado'}</dd></div>
+                  {conAsiento && !f.imputaciones.length && f.cuenta && <div className="lf-ticket__cta"><dt>Cuenta</dt><dd>{nombreCuenta(f.cuenta)}</dd></div>}
+                </dl>
+                <dl className="lf-ticket__montos">
+                  <div><dt>Gravado 10%</dt><dd>{gs(x.base10)}</dd></div>
+                  <div><dt>IVA 10%</dt><dd>{gs(x.iva10)}</dd></div>
+                  <div><dt>Gravado 5%</dt><dd>{gs(x.base5)}</dd></div>
+                  <div><dt>IVA 5%</dt><dd>{gs(x.iva5)}</dd></div>
+                  <div><dt>Exentas</dt><dd>{gs(x.ex)}</dd></div>
+                  <div className="lf-liq__iva"><dt>Total IVA</dt><dd>{gs(x.iva10 + x.iva5)}</dd></div>
                 </dl>
                 <div className="lf-liq__total">
                   <span>Total {f.moneda !== 'PYG' ? 'en guaraníes' : ''}</span>
                   <strong className="ct-num">₲ {gs(x.total)}</strong>
                   {f.moneda !== 'PYG' && <small className="ct-num">{mon.corto} {(n0(f.g10) + n0(f.g5) + n0(f.ex)).toLocaleString('es-PY')} × {f.cambio || 0}</small>}
                 </div>
+              </aside>
                 {sugerido && (
                   <p className="lf-memoria"><Sparkles size={13} strokeWidth={1.8} aria-hidden="true" /> Datos de la factura {sugerido.numero}</p>
                 )}
@@ -1079,7 +1152,9 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                 {repetido && <p className="lf-alerta is-err"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> Ya cargaste este número el {fechaCorta(repetido.fecha)}.</p>}
                 {timbradoDeOtro && <p className="lf-alerta"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> El timbrado {f.timbrado} ya figura con otro RUC ({timbradoDeOtro.personaNombre}). Revisalo.</p>}
                 {f.fecha && !f.fecha.startsWith(String(ejercicio)) && <p className="lf-alerta is-err"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> La fecha está fuera del ejercicio {ejercicio}.</p>}
-              </aside>
+                {correl.errores.map((e) => <p key={e} className="lf-alerta is-err"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> {e}</p>)}
+                {correl.avisos.map((e) => <p key={e} className="lf-alerta"><AlertTriangle size={13} strokeWidth={2} aria-hidden="true" /> {e}</p>)}
+              </div>
             </div>
           )}
           {tab === 'distribucion' && esCapital && pestDistribucion()}
@@ -1096,8 +1171,9 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
         )}
 
         <footer className="am-modal__foot">
+          <p className="am-atajos"><kbd>Enter</kbd> siguiente campo · <kbd>⇧ Mayús</kbd> {f.id ? 'guardar' : 'guardar y cargar otra'} · <kbd>Alt G</kbd> guardar y cerrar · <kbd>Esc</kbd> salir</p>
           <button type="button" className="q-btn q-btn--line" onClick={() => onCerrar(cargados > 0)}><X size={15} strokeWidth={1.8} /> Cancelar</button>
-          {!f.id && <button type="button" className="q-btn q-btn--line" onClick={() => guardar(true)}><Zap size={15} strokeWidth={1.8} /> Guardar y otro</button>}
+          {!f.id && <button type="button" className="q-btn q-btn--line" onClick={() => guardar(true)} title="Mayús (tocar y soltar)"><Zap size={15} strokeWidth={1.8} /> Guardar y otro</button>}
           <button type="button" className="q-btn q-btn--primary" onClick={() => guardar(false)}><Check size={15} strokeWidth={2} /> <span><u>G</u>uardar</span></button>
         </footer>
       </div>
@@ -1209,9 +1285,7 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
     }
   }
 
-  const recordarCuenta = (ruc, tipo) => comprobantes.items
-    .filter((d) => d.personaRuc === ruc && d.tipo === tipo && d.cuenta)
-    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0]?.cuenta
+  const recordarCuenta = useCuentaHabitual()
 
   const importar = async (file, origen) => {
     if (!file) return
@@ -1223,9 +1297,13 @@ export default function RegistroFiscal({ titulo, lede, tipos, libro = false }) {
       })
       const partes = [`${r.docs.length} importados`]
       if (r.duplicados) partes.push(`${r.duplicados} duplicados omitidos`)
+      // lo importado ya está emitido: no se bloquea, pero se avisa lo que no es correlativo
+      const todos = [...comprobantes.items, ...r.docs.map((d, i) => ({ ...d, id: `imp-${i}` }))]
+      const noCorrelativas = r.docs.map((d, i) => correlatividad({ ...d, id: `imp-${i}` }, todos).errores[0]).filter(Boolean)
+      if (noCorrelativas.length) r.errores.push(...noCorrelativas)
       setAviso({
         tono: r.errores.length ? (r.docs.length ? 'warn' : 'err') : 'ok',
-        texto: `${partes.join(' · ')}${r.errores.length ? ` · ${r.errores.length} con errores:` : ''}`,
+        texto: `${partes.join(' · ')}${r.errores.length ? ` · ${r.errores.length} para revisar:` : ''}`,
         lista: r.errores.slice(0, 12)
       })
     } catch (err) {

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Plus, Pencil, X, Download, BookCheck, Sparkles, Package, Receipt, Calculator, ChevronRight, AlertTriangle } from 'lucide-react'
 import PageHead, { Figures } from '../PageHead'
 import { useContable } from './ContableContext'
-import { MontoInput, CuentaSelect, Errores, Vacio, AsientoPreview, PersonaFields } from './ui'
+import { MontoInput, CuentaSelect, Errores, Vacio, AsientoPreview, PersonaFields, fueraDe } from './ui'
 import {
   CATEGORIAS_ACTIVO, CLASES_AVU, ANIO_LEY_6380, claseDe, residualPctDe, cuadroActivo, cuadroActivoAnios, cuadroGeneral,
   asientoActivos, siguienteCodigoActivo, inicioDepreciacion, esAnterior6380, faltaVfn2019, timbradoValido, gs, fechaCorta, n0
@@ -134,7 +134,7 @@ function BienModal({ inicial, onCerrar }) {
   }
 
   return createPortal(
-    <div className="q-content am-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onCerrar() }}>
+    <div className="q-content am-overlay" role="presentation" onMouseDown={(e) => fueraDe(e, () => onCerrar())}>
       <form className="af-modal" role="dialog" aria-modal="true" aria-labelledby="af-titulo" onSubmit={guardar} noValidate>
         <header className="af-modal__head">
           <div>
@@ -477,7 +477,7 @@ function GeneradorModal({ onCerrar, onListo }) {
   }
 
   return createPortal(
-    <div className="q-content am-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onCerrar() }}>
+    <div className="q-content am-overlay" role="presentation" onMouseDown={(e) => fueraDe(e, () => onCerrar())}>
       <div className="af-modal af-modal--sm" role="dialog" aria-modal="true" aria-labelledby="af-gen-titulo">
         <header className="af-modal__head">
           <div>

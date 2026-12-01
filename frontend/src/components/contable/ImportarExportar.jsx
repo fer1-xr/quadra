@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
 import { Download, Upload, FileJson, FileSpreadsheet, BookCopy, Users, ListTree, CheckCircle2, AlertTriangle } from 'lucide-react'
 import PageHead from '../PageHead'
-import { useContable } from './ContableContext'
+import { useContable, useCuentaHabitual } from './ContableContext'
 import { exportarExcel, exportarHojas } from './ui'
 import { HOJAS, NOMBRE_HOJA, descargarLibros } from './Informes'
 import { leerImportacion } from './AsientosManuales'
@@ -196,9 +196,7 @@ export default function ImportarExportar({ modo }) {
 
   /* ── importación: primero se previsualiza, después se confirma ── */
 
-  const recordarCuenta = (ruc, tipo) => comprobantes.items
-    .filter((d) => d.personaRuc === ruc && d.tipo === tipo && d.cuenta)
-    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0]?.cuenta
+  const recordarCuenta = useCuentaHabitual()
 
   const leer = async (file, ladoForzado) => {
     if (!file) return
@@ -285,13 +283,14 @@ export default function ImportarExportar({ modo }) {
       const ids = new Set(comprobantes.items.map((x) => x.id))
       ;(p.items.comprobantes || []).filter((x) => !ids.has(x.id)).forEach((x) => { comprobantes.guardar(x); n++ })
       const cods = new Set(cuentas.items.map((c) => c.codigo).concat(PLAN_BASE.map((c) => c.codigo)))
-      ;(p.items.cuentas || []).filter((c) => !cods.has(c.codigo)).forEach((c) => cuentas.guardar(c))
+      ;(p.items.cuentas || []).filter((c) => (c.ajuste ? !cuentas.items.some((x) => x.codigo === c.codigo) : !cods.has(c.codigo))).forEach((c) => cuentas.guardar(c))
       const ids2 = (col) => new Set(col.items.map((x) => x.id))
       const ia = ids2(activos)
       ;(p.items.activos || []).filter((x) => !ia.has(x.id)).forEach((x) => activos.guardar(x))
       const it = ids2(timbrados)
       ;(p.items.timbrados || []).filter((x) => !it.has(x.id)).forEach((x) => timbrados.guardar(x))
-      ;(p.items.personas || []).forEach((x) => personas.asegurar(x.ruc, x.nombre, x.tipo))
+      const conocidas = new Set(personas.items.map((x) => x.ruc))
+      ;(p.items.personas || []).filter((x) => !conocidas.has(x.ruc)).forEach((x) => personas.guardar(x))
     } else if (p.tipo === 'comprobantes' || p.tipo === 'rg90') {
       p.items.filter((d) => !excluidos.has(claveDoc(d))).forEach((d) => {
         personas.asegurar(d.personaRuc, d.personaNombre, TIPOS[d.tipo].lado === 'compra' ? 'proveedor' : 'cliente')

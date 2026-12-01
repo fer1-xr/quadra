@@ -1,0 +1,41 @@
+/* QUADRA · Catastros: Personas y Plan de cuentas (sobre el panel compacto .ct-panel) */
+
+.am-modal.cat-modal { width: min(780px, 100%); max-height: calc(100dvh - 32px); }
+.cat-modal .am-modal__head { align-items: center; padding: 14px 20px 10px; }
+.cat-modal .am-modal__title { font-size: 18px; }
+.cat-modal__body { display: grid; gap: 14px; min-height: 0; padding: 4px 20px 16px; overflow-y: auto; }
+.cat-modal .am-modal__foot { margin-top: 0; padding: 10px 20px; }
+.cat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; }
+.cat-ancho { grid-column: 1 / -1; }
+.cat-dos-col { grid-column: span 2; }
+.cat-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-top: 8px; }
+.cat-cuentas { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 12px 14px 14px; border: 1px solid var(--q-line); border-radius: 10px; background: color-mix(in srgb, var(--q-surface-2) 60%, transparent); }
+.cat-cuentas legend { padding: 0 6px; font-size: 12.5px; font-weight: 600; color: var(--q-ink); }
+.cat-cuentas .am-busca__lista { z-index: 5; }
+.cat-volver { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
+
+.ct-sheet .cat-nombre.cat-nombre { max-width: 420px; }
+.cat-cta { white-space: nowrap; }
+.cat-sug { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; font-size: 11px; color: var(--q-accent); }
+.cat-propio { font-weight: 600; color: var(--q-accent); }
+.cat-menos { margin-left: 8px; font-family: var(--q-mono); font-size: 11.5px; color: var(--q-warn); }
+
+.cat-pag { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; padding: 3px 12px; border-top: 1px solid var(--q-line); font-size: 12px; color: var(--q-ink-3); }
+.cat-pag__nav { display: inline-flex; align-items: center; gap: 8px; }
+.cat-pag__nav .ct-icon:disabled { opacity: 0.35; }
+
+@media (max-width: 720px) {
+  .cat-grid, .cat-dos { grid-template-columns: minmax(0, 1fr); }
+  .cat-dos-col { grid-column: auto; }
+}
+
+/* ventana compacta: entra en pantalla sin desplazarse */
+.q-app .am-overlay.q-content:has(> .cat-modal) { place-items: center; padding: 12px 16px; }
+.am-modal.cat-modal { max-height: calc(100dvh - 24px); }
+.cat-modal .q-field { gap: 3px; min-width: 0; }
+.q-app .q-content.am-overlay .am-modal.cat-modal.cat-modal .cat-modal__body .q-input.q-input { height: 34px; min-height: 34px; padding-top: 0; padding-bottom: 0; font-size: 13px; border-radius: 8px; }
+.q-app .q-content .cat-modal .q-label { margin: 0; font-size: 12px; }
+.q-app .q-content .cat-modal .q-btn { height: 36px; min-height: 36px; }
+.cat-modal .ct-link { justify-self: start; font-size: 12px; }
+.cat-dos { align-items: start; }
+.cat-modal .ct-ruc .ct-dv { width: 44px; }

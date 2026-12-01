@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import PageHead from '../PageHead'
 import { useContable } from './ContableContext'
-import { MontoInput, exportarExcel, MesStepper, SyncEstado } from './ui'
+import { MontoInput, exportarExcel, MesStepper, SyncEstado, fueraDe } from './ui'
 import '../../styles/AsientosManuales.css'
 import { armarDiario, armarMayor, gs, fechaCorta, hoyISO, n0, nuevoId, naturaleza, MESES, CTA } from '../../services/contabilidad'
 import { useRucDnit, estadoDnit } from '../../services/rucDnit'
@@ -407,7 +407,7 @@ function ModalAsiento({ inicial, onCerrar, otros }) {
 
   // se monta fuera de la hoja (que tiene animación con transform) para cubrir toda la pantalla
   return createPortal(
-    <div className="q-content am-overlay" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onCerrar(false) }}>
+    <div className="q-content am-overlay" role="presentation" onMouseDown={(e) => fueraDe(e, () => onCerrar(false))}>
       <div className="am-modal" role="dialog" aria-modal="true" aria-labelledby="am-titulo" ref={panel}>
         <header className="am-modal__head">
           <div>

@@ -195,7 +195,7 @@ export const leerLibro = async (file, { lado, tipos, ejercicio, existentes, reco
       exenta: ex,
       moneda: 'PYG',
       cambio: 1,
-      cuenta: cuentaArchivo || recordarCuenta(ruc, tipo) || TIPOS[tipo].cuenta,
+      cuenta: cuentaArchivo || recordarCuenta(ruc, tipo, String(val(c.nombre)).trim()) || TIPOS[tipo].cuenta,
       concepto: '',
       ...(TIPOS[tipo].asociado && asociado ? { asociado: formatearNumero(asociado) } : {}),
       ...(imputa ? { imputa } : {}),

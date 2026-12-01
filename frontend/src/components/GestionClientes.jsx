@@ -84,14 +84,15 @@ function GestionClientes({ user, onTrabajar, onVerPlanes }) {
       return
     }
     const sucursales = nuevoCliente.sucursales
-      .map((s) => ({ codigo: s.codigo.trim(), nombre: s.nombre.trim() }))
-      .filter((s) => s.codigo || s.nombre)
+      .map((s) => ({ ...s, codigo: s.codigo.trim(), nombre: s.nombre.trim(), direccion: (s.direccion || '').trim(), ciudad: (s.ciudad || '').trim() }))
+      .filter((s) => s.codigo || s.nombre || s.direccion || s.ciudad)
+      .map((s) => ({ ...s, codigo: /^\d{1,3}$/.test(s.codigo) ? s.codigo.padStart(3, '0') : s.codigo }))
     if (sucursales.length === 0) {
       alert('Cargá al menos una sucursal')
       return
     }
     if (sucursales.some((s) => !s.codigo)) {
-      alert('Cada sucursal necesita un código (ej: 001)')
+      alert('Cada sucursal necesita un código de establecimiento (ej: 001)')
       return
     }
     if (new Set(sucursales.map((s) => s.codigo)).size !== sucursales.length) {
@@ -388,8 +389,14 @@ function GestionClientes({ user, onTrabajar, onVerPlanes }) {
 
           <fieldset className="form-group form-fieldset">
             <legend>Sucursales *</legend>
-            <p className="form-hint">Código de establecimiento y nombre. La primera se usa por defecto al ingresar al cliente.</p>
+            <div className="sucursales-barra">
+              <p className="form-hint">El código es el del establecimiento en las facturas (001-…). La primera se usa por defecto al ingresar al cliente.</p>
+              <button type="button" className="btn btn-secondary btn-sucursal" onClick={agregarSucursal}>
+                <Plus size={15} strokeWidth={2} aria-hidden="true" /> Crear sucursal
+              </button>
+            </div>
             <div className="sucursales-list">
+              <div className="sucursal-row sucursal-row--cab" aria-hidden="true"><span>Código</span><span>Nombre</span><span>Dirección</span><span>Ciudad</span><span /></div>
               {nuevoCliente.sucursales.map((suc, i) => (
                 <div className="sucursal-row" key={i}>
                   <input
@@ -407,6 +414,21 @@ function GestionClientes({ user, onTrabajar, onVerPlanes }) {
                     onChange={(e) => cambiarSucursal(i, 'nombre', e.target.value)}
                     placeholder={i === 0 ? 'Casa matriz' : 'Ej: Sucursal San Lorenzo'}
                     aria-label={`Nombre de sucursal ${i + 1}`}
+                    autoFocus={i > 0 && !suc.nombre && i === nuevoCliente.sucursales.length - 1}
+                  />
+                  <input
+                    type="text"
+                    value={suc.direccion || ''}
+                    onChange={(e) => cambiarSucursal(i, 'direccion', e.target.value)}
+                    placeholder="Dirección"
+                    aria-label={`Dirección de sucursal ${i + 1}`}
+                  />
+                  <input
+                    type="text"
+                    value={suc.ciudad || ''}
+                    onChange={(e) => cambiarSucursal(i, 'ciudad', e.target.value)}
+                    placeholder="Ciudad"
+                    aria-label={`Ciudad de sucursal ${i + 1}`}
                   />
                   <button
                     type="button"
@@ -421,9 +443,6 @@ function GestionClientes({ user, onTrabajar, onVerPlanes }) {
                 </div>
               ))}
             </div>
-            <button type="button" className="btn-link-add" onClick={agregarSucursal}>
-              <Plus size={14} strokeWidth={1.8} /> Agregar sucursal
-            </button>
           </fieldset>
 
           <div className="form-row-2">

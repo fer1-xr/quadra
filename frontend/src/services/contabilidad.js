@@ -167,7 +167,11 @@ export const compararCodigos = (a, b) => {
 /** plan base + cuentas propias del contribuyente */
 export const armarPlan = (propias = []) => {
   const mapa = new Map(PLAN_BASE.map((c) => [c.codigo, c]))
-  propias.forEach((c) => mapa.set(c.codigo, { ...c, base: false, imputable: c.imputable !== false && nivelDe(c.codigo) >= 4 }))
+  propias.filter((c) => !c.ajuste).forEach((c) => mapa.set(c.codigo, { ...c, base: false, imputable: c.imputable !== false && nivelDe(c.codigo) >= 4 }))
+  // `ajuste`: destinos que el usuario cambió en una cuenta base (la cuenta sigue siendo la misma)
+  propias.filter((c) => c.ajuste && mapa.get(c.codigo)?.base).forEach((c) => {
+    mapa.set(c.codigo, { ...mapa.get(c.codigo), flujo: c.flujo, casilla500: c.casilla500, ajuste500: c.ajuste500, ajusteId: c.id })
+  })
   return [...mapa.values()].sort((a, b) => compararCodigos(a.codigo, b.codigo))
 }
 
@@ -307,12 +311,61 @@ export const siguienteNumero = (timbrado, docs) => {
   const prefijo = `${String(timbrado.establecimiento || '001').padStart(3, '0')}-${String(timbrado.punto || '001').padStart(3, '0')}-`
   const usados = docs
     .filter((d) => String(d.timbrado) === String(timbrado.numero) && String(d.numero || '').startsWith(prefijo))
+    // facturas, notas y recibos llevan numeración propia aunque compartan el timbrado
+    .filter((d) => !timbrado.tipo || !TIPOS[d.tipo]?.timbradoTipo || TIPOS[d.tipo].timbradoTipo === timbrado.tipo)
     .map((d) => Number(String(d.numero).slice(8)) || 0)
   const sig = usados.length ? Math.max(...usados) + 1 : Number(timbrado.desde) || 1
   return `${prefijo}${String(sig).padStart(7, '0')}`
 }
 
 export const timbradoVigente = (t, fecha = hoyISO()) => (!t.inicio || t.inicio <= fecha) && (!t.fin || t.fin >= fecha)
+
+/** documentos emitidos que comparten numeración: mismo tipo, timbrado, establecimiento y punto */
+const serieDe = (d) => (TIPOS[d.tipo]?.emitido && d.timbrado && numeroValido(d.numero)
+  ? [TIPOS[d.tipo].timbradoTipo, d.subtipo || 'factura', d.timbrado, d.numero.slice(0, 8)].join('|') : '')
+
+/**
+ * Correlatividad de un documento emitido: en la misma serie, a mayor número no puede
+ * corresponder una fecha anterior. `errores` impide guardar; `avisos` solo se muestra.
+ */
+export const correlatividad = (doc, docs, timbrado) => {
+  const errores = []
+  const avisos = []
+  const serie = serieDe(doc)
+  if (!serie) return { errores, avisos, ultima: null }
+  const n = Number(doc.numero.slice(8))
+  const otros = docs.filter((d) => d.id !== doc.id && serieDe(d) === serie).map((d) => ({ n: Number(d.numero.slice(8)), numero: d.numero, fecha: d.fecha || '' }))
+  const ultima = otros.reduce((u, d) => (!u || d.n > u.n ? d : u), null)
+  const rep = otros.find((d) => d.n === n)
+  if (rep) errores.push(`El número ${doc.numero} ya está cargado con el timbrado ${doc.timbrado} (${fechaCorta(rep.fecha)}).`)
+  if (doc.fecha) {
+    const antes = otros.filter((d) => d.n < n && d.fecha > doc.fecha).sort((a, b) => b.n - a.n)[0]
+    const despues = otros.filter((d) => d.n > n && d.fecha && d.fecha < doc.fecha).sort((a, b) => a.n - b.n)[0]
+    if (antes) errores.push(`No es correlativo: la ${antes.numero} tiene fecha ${fechaCorta(antes.fecha)}, así que la ${doc.numero} no puede ser del ${fechaCorta(doc.fecha)}.`)
+    if (despues) errores.push(`No es correlativo: la ${despues.numero} tiene fecha ${fechaCorta(despues.fecha)}, así que la ${doc.numero} no puede ser posterior (${fechaCorta(doc.fecha)}).`)
+  }
+  const previo = otros.filter((d) => d.n < n).reduce((m, d) => Math.max(m, d.n), 0)
+  if (previo && n - previo > 1) {
+    const num = (x) => `${doc.numero.slice(0, 8)}${String(x).padStart(7, '0')}`
+    avisos.push(n - previo === 2 ? `Falta cargar la ${num(n - 1)}.` : `Faltan cargar de la ${num(previo + 1)} a la ${num(n - 1)}.`)
+  }
+  if (timbrado) {
+    if ((timbrado.desde && n < Number(timbrado.desde)) || (timbrado.hasta && n > Number(timbrado.hasta))) avisos.push('El número está fuera del rango autorizado del timbrado.')
+    if (doc.fecha && !timbradoVigente(timbrado, doc.fecha)) avisos.push(`El timbrado ${timbrado.numero} no está vigente al ${fechaCorta(doc.fecha)}.`)
+  }
+  return { errores, avisos, ultima }
+}
+
+/** timbrados que vencen dentro de `dias` y todavía no tienen otro que los continúe */
+export const timbradosPorVencer = (timbrados, dias = 30, hoy = hoyISO()) => {
+  const faltan = (f) => Math.round((new Date(`${f}T12:00:00`) - new Date(`${hoy}T12:00:00`)) / 86400000)
+  const misma = (a, b) => ['clienteId', 'tipo', 'establecimiento', 'punto'].every((k) => String(a[k]) === String(b[k]))
+  return timbrados
+    .filter((t) => t.fin && faltan(t.fin) >= 0 && faltan(t.fin) <= dias)
+    .filter((t) => !timbrados.some((o) => o.id !== t.id && misma(o, t) && o.fin > t.fin))
+    .map((t) => ({ ...t, faltan: faltan(t.fin) }))
+    .sort((a, b) => a.fin.localeCompare(b.fin))
+}
 
 /**
  * Quién emite cada timbrado, aprendido de lo ya cargado para todos los clientes del estudio:

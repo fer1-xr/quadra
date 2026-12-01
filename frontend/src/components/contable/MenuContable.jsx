@@ -81,10 +81,19 @@ const MENUS = [
           { id: 'ct-bal-49', label: 'Balance Resolución 49/14', hint: 'Anexos 1 y 2, comparativo' },
           { id: 'ct-bal-5', label: 'Balance 49/14 a 5 años', hint: 'o más ejercicios' },
           { id: 'ct-bal-sumas', label: 'Balance Sumas y Saldos' },
+          { id: 'ct-flujo-efectivo', label: 'Estado de Flujo de Efectivo', hint: 'Anexo 3, método directo' },
           { id: 'ct-anexo5', label: 'Anexo 5 – Notas', hint: 'Word y PDF' }
         ]
       },
-      { id: 'ct-inf-contribuyentes', label: 'Contribuyentes', hint: 'cartera de clientes' },
+      {
+        label: 'Informes financieros',
+        items: [
+          { id: 'ct-fin-rentabilidad', label: 'Rentabilidad', hint: 'márgenes, ROA y ROE' },
+          { id: 'ct-fin-liquidez', label: 'Liquidez y endeudamiento', hint: 'corriente, ácida, solvencia' },
+          { id: 'ct-fin-actividad', label: 'Actividad y ciclo de efectivo', hint: 'días de cobro, pago y stock' },
+          { id: 'ct-fin-equilibrio', label: 'Punto de equilibrio', hint: 'costos fijos y variables' }
+        ]
+      },
       {
         label: 'Documentos',
         items: [
@@ -166,7 +175,9 @@ const LIBRO_CONTABLE = new Set(LIBROS.filter((l) => l.clase === 'contable').map(
 // a ellos se les muestra el registro simple de bienes (ct-bienes)
 const ACTIVO_FIJO = ['ct-activos', 'ct-revaluo', 'ct-inf-activos']
 // Informes → Balance General: para quien lleva contabilidad (Libro Inventario y Balances)
-const BALANCES = ['ct-bal-49', 'ct-bal-5', 'ct-bal-sumas', 'ct-anexo5']
+const BALANCES = ['ct-bal-49', 'ct-bal-5', 'ct-bal-sumas', 'ct-flujo-efectivo', 'ct-anexo5']
+// índices sobre ventas, costos y gastos: para quien lleva contabilidad
+const FINANCIEROS = ['ct-fin-rentabilidad', 'ct-fin-liquidez', 'ct-fin-actividad', 'ct-fin-equilibrio']
 
 /**
  * Menús según el impuesto elegido al ingresar: Movimientos e Informes muestran
@@ -190,11 +201,15 @@ export const menusPara = (contribuyente) => {
     if (ACTIVO_FIJO.includes(id)) return conActivoFijo
     if (id === 'ct-bienes') return !conActivoFijo
     if (id === 'ct-dependientes') return irp
+    // los resúmenes del IRP son de quien liquida ese impuesto
+    if (id === 'ct-resumen-irp') return conReportes && (!imps.length || imps.some((i) => i === 'irp' || i === 'irp_rsp'))
+    if (id === 'ct-resumen-rgc') return conReportes && (!imps.length || imps.some((i) => i === 'irp' || i === 'irp_rgc'))
+    if (id === 'ct-inf-ing-egr') return !imps.some((i) => i === 'ire_general' || i === 'ire_simple')
     if (REPORTES.includes(id)) return conReportes
     if (id === 'ct-inf-retenciones') return !regla || obl.has('ct-ret-emitida') || obl.has('ct-ret-recibida')
     if (id === 'ct-inf-recibo-cobro' || id === 'ct-inf-recibo-pago') return !regla || obl.has('ct-recibo-pago')
     if (id === 'ct-rg55-venta' || id === 'ct-rg55-compra') return conRenta
-    if (id === 'ct-balance' || id === 'ct-resultados' || BALANCES.includes(id)) return conBalance
+    if (id === 'ct-balance' || id === 'ct-resultados' || BALANCES.includes(id) || FINANCIEROS.includes(id)) return conBalance
     if (id === 'ct-recibo-cobro' || REGISTROS.includes(id)) return regla ? cargas.has(id) : id !== 'ct-ingresos-egresos'
     return true
   }
@@ -219,6 +234,14 @@ export const menusPara = (contribuyente) => {
       return m.id === 'catastros' || m.id === 'movimientos' || m.id === 'informes' ? { ...m, items: filtrar(m.items) } : m
     })
     .filter((m) => m.items.length)
+}
+
+/** ids de todas las hojas que ve el contribuyente en sus menús */
+export const vistasDe = (contribuyente) => {
+  const ids = new Set()
+  const juntar = (items) => items.forEach((it) => (it.items ? juntar(it.items) : ids.add(it.id)))
+  menusPara(contribuyente).forEach((m) => juntar(m.items))
+  return ids
 }
 
 const contiene = (item, vista) => item.id === vista || (item.items || []).some((x) => contiene(x, vista))

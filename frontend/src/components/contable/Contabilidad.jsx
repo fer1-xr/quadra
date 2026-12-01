@@ -7,7 +7,9 @@ import NotasCredito from './NotasCredito'
 import Retenciones from './Retenciones'
 import Recibos from './Recibos'
 import { LibroDiario, LibroMayor } from './Libros'
-import { Personas, PlanCuentas, Timbrados, Dependientes } from './Catastros'
+import Personas from './Personas'
+import PlanCuentas from './PlanCuentas'
+import { Timbrados, Dependientes } from './Catastros'
 import { ActivosFijos, RevaluoDepreciacion, BienesRegistro } from './ActivosFijos'
 import { LibroInventario, EstadosContables, LibroIngresosEgresos } from './Informes'
 import InformeLibro from './InformeLibro'
@@ -15,8 +17,9 @@ import FacturasPendientes from './FacturasPendientes'
 import ResumenIVA from './ResumenIVA'
 import ResumenIRP from './ResumenIRP'
 import {
-  InfContribuyentes, InfRetenciones, InfIngresosEgresos, InfActivos, InfRecibos, InfTimbrados, InfNumeracion, InfUsuarios, InfAuditoria, InfRG55, InfRevision
+  InfRetenciones, InfIngresosEgresos, InfActivos, InfRecibos, InfTimbrados, InfNumeracion, InfUsuarios, InfAuditoria, InfRG55, InfRevision
 } from './InformesVarios'
+import { FlujoEfectivo, IndicesFinancieros, PuntoEquilibrio } from './InformesFinancieros'
 import ImportarExportar from './ImportarExportar'
 import Formulario145 from './Formulario145'
 import { BalanceSumasSaldos, BalanceRG49, Anexo5Notas } from './Balances'
@@ -35,7 +38,6 @@ export const VISTAS_CONTABLES = {
   'ct-resumen-iva': { titulo: 'Resumen general de IVA', grupo: 'Informes · Auxiliares' },
   'ct-resumen-irp': { titulo: 'Resumen de IRP · Servicios personales', grupo: 'Informes · Auxiliares' },
   'ct-resumen-rgc': { titulo: 'Resumen de IRP · Ganancia de capital', grupo: 'Informes · Auxiliares' },
-  'ct-inf-contribuyentes': { titulo: 'Contribuyentes', grupo: 'Informes' },
   'ct-inf-retenciones': { titulo: 'Retenciones de IVA', grupo: 'Informes' },
   'ct-inf-ing-egr': { titulo: 'Resumen de ingresos y egresos', grupo: 'Informes' },
   'ct-inf-activos': { titulo: 'Bienes del activo fijo', grupo: 'Informes' },
@@ -73,6 +75,11 @@ export const VISTAS_CONTABLES = {
   'ct-bal-49': { titulo: 'Balance Resolución 49/14', grupo: 'Informes · Balance General' },
   'ct-bal-5': { titulo: 'Balance 49/14 a 5 años', grupo: 'Informes · Balance General' },
   'ct-anexo5': { titulo: 'Anexo 5 · Notas a los estados contables', grupo: 'Informes · Balance General' },
+  'ct-flujo-efectivo': { titulo: 'Estado de flujo de efectivo', grupo: 'Informes · Balance General' },
+  'ct-fin-rentabilidad': { titulo: 'Índices de rentabilidad', grupo: 'Informes · Financieros' },
+  'ct-fin-liquidez': { titulo: 'Liquidez y endeudamiento', grupo: 'Informes · Financieros' },
+  'ct-fin-actividad': { titulo: 'Actividad y ciclo de efectivo', grupo: 'Informes · Financieros' },
+  'ct-fin-equilibrio': { titulo: 'Punto de equilibrio', grupo: 'Informes · Financieros' },
   'ct-importar': { titulo: 'Importar', grupo: 'Importar-Exportar' },
   'ct-exportar': { titulo: 'Exportar', grupo: 'Importar-Exportar' }
 }
@@ -108,7 +115,6 @@ function Vista({ vista }) {
     case 'ct-resumen-iva': return <ResumenIVA />
     case 'ct-resumen-irp': return <ResumenIRP key={vista} tipo="rsp" />
     case 'ct-resumen-rgc': return <ResumenIRP key={vista} tipo="rgc" />
-    case 'ct-inf-contribuyentes': return <InfContribuyentes />
     case 'ct-inf-retenciones': return <InfRetenciones />
     case 'ct-inf-ing-egr': return <InfIngresosEgresos />
     case 'ct-inf-activos': return <InfActivos />
@@ -138,6 +144,12 @@ function Vista({ vista }) {
     case 'ct-bal-49': return <BalanceRG49 key={vista} />
     case 'ct-bal-5': return <BalanceRG49 key={vista} multi />
     case 'ct-anexo5': return <Anexo5Notas />
+    case 'ct-flujo-efectivo': return <FlujoEfectivo />
+    case 'ct-fin-rentabilidad':
+    case 'ct-fin-liquidez':
+    case 'ct-fin-actividad':
+      return <IndicesFinancieros key={vista} tipo={vista.slice(7)} />
+    case 'ct-fin-equilibrio': return <PuntoEquilibrio />
     case 'ct-importar':
     case 'ct-exportar':
       return <ImportarExportar key={vista} modo={vista.slice(3)} />

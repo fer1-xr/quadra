@@ -12,6 +12,7 @@
  */
 import { totalesDe, n0, TIPOS, TIPOS_FISCALES } from './contabilidad.js'
 import { saldosAl, saldosJerarquicos } from './informes.js'
+import { sumas500, casillas500Para, ajustes500Para } from './destinosCuenta.js'
 import {
   imputaIva, destinoIrp, importeRenta, conHerencia, conceptoIrpDe, casillaEgreso, casillasIngreso
 } from './irp.js'
@@ -976,37 +977,35 @@ const anticipo = (x, c) => {
 
 const saldo = (tot, cod) => tot.get(cod) || 0
 
+/** rótulo de cada casilla del 500, para elegir a dónde va una cuenta */
+const rotulos500 = () => new Map(ESTRUCTURAS['ct-form-500'].rubros[0].filas.filter((f) => f.c)
+  .flatMap((f) => f.c.filter((c) => c != null).map((c) => [c, f.txt.replace(/^[A-I]- /, '')])))
+const conRotulo = (casillas) => { const r = rotulos500(); return casillas.map((casilla) => ({ casilla, rotulo: r.get(casilla) || '' })) }
+export const opcionesCasilla500 = (codigo) => conRotulo(casillas500Para(codigo))
+export const opcionesAjuste500 = (codigo, casilla) => conRotulo(ajustes500Para(codigo, casilla))
+
 /** rubros 1 a 8 hasta el impuesto determinado (casilla 120) */
-const base500 = (docs, ejercicio, manual) => {
+const base500 = (docs, ejercicio, manual, plan) => {
   const x = manualDe('ct-form-500', manual, String(ejercicio))
   const { mayor } = saldosAl(docs, ejercicio)
   const tot = saldosJerarquicos(mayor)
-  // ingresos (cuentas 4, saldo acreedor positivo); lo reclasificado a mano sale de su rubro
-  const ventasBienes = saldo(tot, '4.1.01.01') + saldo(tot, '4.1.01.02') + saldo(tot, '4.1.01.03')
-  x[10] = ventasBienes - sumaC(x, rango(12, 15))
-  x[11] = saldo(tot, '4.1.01.04')
-  x[16] = saldo(tot, '4.2.01.01')
-  x[23] = saldo(tot, '4.2.01.02')
-  x[24] = -saldo(tot, '4.1.01.05')
-  x[18] = saldo(tot, '4') + x[24] - ventasBienes - x[11] - x[16] - x[23] - sumaC(x, [17, 19, 20, 21, 22])
+  // cada cuenta suma en la casilla configurada en el plan; lo cargado a mano la reemplaza
+  const auto = sumas500(mayor, plan)
+  const de = (c) => auto[c] || 0
+  ;[...rango(11, 17), ...rango(19, 59), ...rango(61, 71), 73, 74, 264].forEach((c) => { if (x[c] === undefined) x[c] = de(c) })
+  // lo reclasificado a mano sale de la casilla general de su grupo
+  const resto = (c, grupo) => de(c) + grupo.reduce((s, k) => s + de(k) - x[k], 0)
+  x[10] = resto(10, rango(12, 15))
+  x[18] = resto(18, [17, 19, 20, 21, 22])
   x[77] = sumaC(x, rango(10, 23))
   x[78] = x[77] - x[24]
   x[79] = x[78] - sumaC(x, rango(25, 31))
   // costos
-  x[80] = saldo(tot, '5.1')
+  x[80] = de(80)
   x[81] = x[80] - sumaC(x, rango(32, 39))
   x[82] = x[79] - x[81]
   // gastos; los intereses y regalías a vinculados (75) van aparte del total
-  x[40] = saldo(tot, '5.3.01.01')
-  x[41] = saldo(tot, '5.3.01.03')
-  x[42] = saldo(tot, '5.3.01.02')
-  x[44] = saldo(tot, '5.3.01.04')
-  x[46] = saldo(tot, '5.3.01.05')
-  x[47] = saldo(tot, '5.2')
-  x[49] = Math.max(saldo(tot, '5.4.01.01') - n0(x[75]), 0)
-  x[52] = saldo(tot, '5.3.01.11')
-  x[57] = saldo(tot, '5.4.01.03')
-  x[62] = saldo(tot, '5.5')
+  x[49] = Math.max(de(49) - n0(x[75]), 0)
   x[83] = saldo(tot, '5') - x[80] - n0(x[75])
   x[60] = x[83] - sumaC(x, [...rango(40, 59), ...rango(61, 65)])
   x[72] = x[62]
@@ -1040,8 +1039,8 @@ const hayVentas = (docs, y) => delAnio(docs, y).some((d) => VENTAS.includes(d.ti
 
 const VISIBLES_500 = new Set([77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 103, 105, 106, 116, 118, 120, 122, 123, 124, 126, 128, 265, 266, 267])
 
-function form500({ docs, ejercicio, impuestos, manual }) {
-  const x = base500(docs, ejercicio, manual)
+function form500({ docs, ejercicio, impuestos, manual, plan }) {
+  const x = base500(docs, ejercicio, manual, plan)
   if (x[111] === undefined) x[111] = retencionesRenta(docs, ejercicio, impuestos, false)
   x[114] = sumaC(x, rango(110, 113))
   x[122] = x[120] + n0(x[121])
@@ -1050,7 +1049,7 @@ function form500({ docs, ejercicio, impuestos, manual }) {
   x[124] = x[120]
   x[125] = sumaC(x, [111, 112])
   ;[[265, 1], [266, 2]].forEach(([c, n]) => {
-    if (x[c] === undefined && hayVentas(docs, ejercicio - n)) x[c] = base500(docs, ejercicio - n, manual)[120]
+    if (x[c] === undefined && hayVentas(docs, ejercicio - n)) x[c] = base500(docs, ejercicio - n, manual, plan)[120]
   })
   anticipo(x, { actual: 124, anterior: 265, trasanterior: 266, promedio: 267, retenciones: 125, total: 126, favor: 127, saldoFavor: 115, cuota: 128 })
   // no se informan en cero los incisos sin dato
@@ -1132,7 +1131,8 @@ function form502({ docs, ejercicio, ruc, manual }) {
  * Casillas del formulario `id`: { [casilla]: importe }. Las que no surgen de
  * los datos no figuran (quedan en blanco).
  * datos: { docs, ejercicio, mes ('01'…'12', solo 120), conIva, impuestos, ruc (sin DV),
- *          manual: { [período]: { [casilla]: importe } }, manual120 (lo cargado en el 120) }
+ *          manual: { [período]: { [casilla]: importe } }, manual120 (lo cargado en el 120),
+ *          plan (cuentas con su casilla del 500) }
  */
 export const calcularFormulario = (id, datos) => {
   switch (id) {
@@ -1161,7 +1161,7 @@ export const avisosFormulario = (id, x, { docs, ejercicio, mes, manual, impuesto
   if (id === 'ct-form-500') {
     if (falta(110)) out.push('Sin saldo a favor del ejercicio anterior (casilla 110): se toma 0.')
     if (falta(113)) out.push('Sin anticipos pagados (casilla 113): se toma 0.')
-    if (falta(74) && falta(264)) out.push('Los gastos no deducibles no salen del Diario: cargalos en las casillas 74 y 264. El propio IRE ya se suma.')
+    if (falta(74) && falta(264) && !n0(x[74]) && !n0(x[264])) out.push('No hay gastos no deducibles: marcá sus cuentas en Plan de cuentas o cargalos en las casillas 74 y 264. El propio IRE ya se suma.')
     if (n0(x[18]) < 0 || n0(x[60]) < 0 || n0(x[10]) < 0) out.push('Hay un importe negativo en las casillas 10, 18 o 60: lo reclasificado a mano supera el saldo de las cuentas.')
   }
   if (id === 'ct-form-501') {

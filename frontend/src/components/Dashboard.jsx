@@ -3,6 +3,7 @@ import axios from 'axios'
 import { CheckSquare, Target, CreditCard, FileText, Truck, TrendingUp, DollarSign, Users, Scale, Calculator, BookOpen, Wallet, Building2, LineChart, LogOut, Menu, ArrowRight, ArrowUpRight, Play, Download, RotateCcw, Plus, Check, X, Landmark, ArrowLeftRight, KeyRound, BarChart3, Briefcase, NotebookPen, CalendarClock } from 'lucide-react'
 import { Button, Card, CardBody, CardHeader, Input, Spinner, Chip, Table, TableHeader, TableColumn, TableBody, TableRow, TableCell, Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, useDisclosure } from '@heroui/react'
 import HeroCharts from './HeroCharts'
+import TimbradosPorVencer from './TimbradosPorVencer'
 import ChangePassword from './ChangePassword'
 import Sidebar from './Sidebar'
 import LiquidacionSalarial from './LiquidacionSalarial'
@@ -25,7 +26,7 @@ import Vencimientos from './Vencimientos'
 import NotificacionesCampana from './NotificacionesCampana'
 import Contabilidad, { VISTAS_CONTABLES } from './contable/Contabilidad'
 import { soloIrp } from '../services/irp'
-import MenuContable, { MarangatuLink } from './contable/MenuContable'
+import MenuContable, { MarangatuLink, vistasDe } from './contable/MenuContable'
 import { ContribuyenteContext } from '../services/historialService'
 import { moduloDisponible } from '../services/informes'
 import { tieneContable } from '../services/planes'
@@ -292,6 +293,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
   const saludo = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches'
   const nombreCorto = (user?.name || user?.email || '').split(/[\s@]/)[0]
 
+  const vistasVisibles = contribuyente ? vistasDe(contribuyente) : new Set()
   const moduleIndex = [
     {
       group: 'Conciliación',
@@ -318,6 +320,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
         { id: 'ct-libro-ventas', title: 'Libro Ventas', desc: 'Facturas y notas emitidas con su débito fiscal', icon: FileText, sym: '%' },
         { id: 'ct-inf-compras', title: 'Informe de Compras', desc: 'Libro Compras filtrado, para imprimir, rubricar o pasar a Excel', icon: BookOpen, sym: '→' },
         { id: 'ct-balance', title: 'Balance General', desc: 'Activo, pasivo y patrimonio al cierre del ejercicio', icon: Scale, sym: '=' },
+        { id: 'ct-fin-rentabilidad', title: 'Índices de rentabilidad', desc: 'Márgenes, ROA y ROE con tus ventas y gastos cargados', icon: LineChart, sym: '%' },
         { id: 'ct-resumen-irp', title: 'Resumen de IRP', desc: 'Ingresos, egresos deducibles e impuesto del año', icon: Calculator, sym: '%' },
         { id: 'ct-importar', title: 'Importar', desc: 'Marangatu, Excel o respaldo: Quadra reconoce el archivo', icon: FileText, sym: '→' }
       ]
@@ -339,7 +342,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     }
   ]
     .filter((g) => conContable || g.group !== 'Contabilidad')
-    .map((g) => ({ ...g, items: g.items.filter((it) => moduloDisponible(contribuyente, it.id)) }))
+    .map((g) => ({ ...g, items: g.items.filter((it) => moduloDisponible(contribuyente, it.id) && (g.group !== 'Contabilidad' || !contribuyente || vistasVisibles.has(it.id))) }))
     .filter((g) => g.items.length)
 
   return (
@@ -433,6 +436,8 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                   </p>
                 </section>
 
+                {conContable && <TimbradosPorVencer onAbrir={(t) => trabajarEnCliente(t.clienteId)} />}
+
                 <section aria-labelledby="q-accesos-title">
                   <header className="q-section-head">
                     <h3 id="q-accesos-title">Accesos</h3>
@@ -477,8 +482,10 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
                     </div>
                   </div>
 
-                  <HeroCharts />
+                  <HeroCharts contribuyente={contribuyente} />
                 </section>
+
+                {conContable && <TimbradosPorVencer contribuyente={contribuyente} onAbrir={() => handleNavigate('ct-timbrados')} />}
 
                 <section className="q-modules" aria-labelledby="q-modules-title">
                   <header className="q-section-head">

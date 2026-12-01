@@ -162,3 +162,79 @@
 .lf-portimb .ct-link { font-size: inherit; }
 /* un aviso debajo de un campo no estira a sus vecinos de fila */
 .lf-grid > .q-field { align-self: start; }
+
+/* ── ventana compacta: entra entera en pantalla ─ */
+
+.q-app .am-overlay.lf-overlay.q-content { place-items: center; padding: 10px 16px; overflow: hidden; }
+.am-modal.lf-modal { width: min(1180px, 100%); max-height: calc(100dvh - 20px); border-radius: 14px; }
+.lf-modal .am-modal__head { align-items: center; padding: 8px 16px 4px; }
+.lf-modal .am-modal__head > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-width: 0; }
+.lf-modal .am-modal__title { margin: 0; font-size: 16px; }
+.lf-ultimo { display: inline-flex; align-items: center; gap: 5px; letter-spacing: 0; text-transform: none; color: var(--q-ok); }
+.lf-modal .am-tabs { flex-shrink: 0; padding: 0 14px; }
+.lf-modal .am-tabs button { padding: 5px 10px 7px; font-size: 12.5px; }
+.lf-modal .am-tabs__n { min-width: 17px; height: 17px; padding: 0 5px; font-size: 10px; line-height: 17px; }
+.am-modal.lf-modal .lf-body { flex: 1; min-height: 0; padding: 10px 16px 8px; overflow-y: auto; }
+.lf-modal .am-error { flex-shrink: 0; margin: 0 16px 4px; padding: 7px 12px; max-height: 108px; overflow-y: auto; font-size: 12.5px; }
+.lf-modal .am-modal__foot { flex-shrink: 0; margin-top: 0; padding: 7px 16px; }
+.lf-modal .am-atajos { margin: 0 auto 0 0; }
+
+.lf-modal .lf-cab { grid-template-columns: minmax(0, 1fr) 264px; gap: 16px; }
+.lf-modal .lf-campos { gap: 10px; }
+.lf-modal .lf-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px 10px; grid-auto-flow: dense; }
+.lf-modal .lf-grid .q-field { gap: 2px; min-width: 0; }
+.lf-media { grid-column: span 3; }
+.lf-hueco { display: contents; }
+.q-app .q-content .lf-modal .q-label { margin: 0; font-size: 11px; line-height: 1.35; }
+.lf-modal .ct-hint { font-size: 11px; line-height: 1.3; }
+.q-app .q-content.am-overlay .am-modal.lf-modal.lf-modal .lf-body .q-input.q-input { height: 31px; min-height: 31px; padding-top: 0; padding-bottom: 0; font-size: 13px; border-radius: 7px; }
+.q-app .q-content.am-overlay .am-modal.lf-modal.lf-modal .lf-body .lf-grid .q-input.q-input:not(.am-busca__input) { padding-left: 9px; padding-right: 9px; }
+.lf-modal .lf-toggle { height: 31px; padding: 2px; border-radius: 7px; font-size: 12px; }
+.lf-modal .lf-toggle span { border-radius: 5px; }
+.lf-modal .lf-credito__txt { height: 31px; padding: 0 8px; border-radius: 7px; font-size: 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lf-modal .lf-cdc { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; padding: 7px 10px; border-radius: 9px; }
+.lf-modal .lf-sifen { grid-column: 1 / -1; }
+.lf-modal .lf-nueva { padding: 5px 8px 7px; border-radius: 8px; }
+.lf-modal .lf-asiento { gap: 10px; }
+.q-app .q-content .lf-modal .q-btn { flex-shrink: 0; white-space: nowrap; height: 32px; min-height: 32px; padding: 0 12px; font-size: 13px; }
+
+/* ── ticket de control ─────────────────────── */
+
+.lf-lado { display: grid; gap: 8px; min-width: 0; }
+.lf-ticket {
+  position: static;
+  gap: 8px;
+  padding: 12px 14px 20px;
+  border-radius: 4px 4px 0 0;
+  border-bottom: 0;
+  font-family: var(--q-mono);
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 14px 100%;
+}
+.lf-ticket__cab { margin: 0; padding-bottom: 7px; border-bottom: 1px dashed var(--q-ink-3); font-family: var(--q-mono); font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-align: center; text-transform: uppercase; color: var(--q-ink); }
+.lf-ticket__razon { display: grid; gap: 1px; text-align: center; }
+.lf-ticket__razon b { font-size: 10.5px; font-weight: 700; color: var(--q-ink); }
+.lf-ticket__razon strong { font-family: var(--q-sans); font-size: 13.5px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; color: var(--q-ink); }
+.lf-ticket__razon .is-vacio { font-weight: 400; color: var(--q-ink-3); }
+.lf-liq.lf-ticket dl { gap: 3px; }
+.lf-liq.lf-ticket dl > div { align-items: baseline; gap: 8px; font-size: 12px; line-height: 1.4; }
+.lf-ticket dt { font-weight: 700; color: var(--q-ink); white-space: nowrap; }
+.lf-ticket dd { min-width: 0; font-family: var(--q-mono); font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+.lf-ticket__cta dd { font-size: 11px; line-height: 1.3; }
+.lf-ticket__montos { padding-top: 7px; border-top: 1px dashed var(--q-ink-3); }
+.lf-ticket .lf-liq__iva { margin-top: 2px; padding-top: 4px; border-top: 1px dashed var(--q-line); }
+.lf-ticket .lf-liq__total { grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 8px; padding-top: 7px; border-top: 1px dashed var(--q-ink-3); }
+.lf-ticket .lf-liq__total span { font-family: var(--q-mono); font-size: 12px; font-weight: 700; color: var(--q-ink); }
+.lf-ticket .lf-liq__total strong { font-size: 19px; font-weight: 700; text-align: right; white-space: nowrap; }
+.lf-ticket .lf-liq__total small { grid-column: 1 / -1; text-align: right; }
+
+@media (max-width: 980px) {
+  .q-app .am-overlay.lf-overlay.q-content { overflow-y: auto; place-items: start center; }
+  .am-modal.lf-modal { max-height: none; }
+  .lf-modal .lf-cab { grid-template-columns: minmax(0, 1fr); }
+  .lf-modal .lf-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .lf-media { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .lf-modal .lf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
