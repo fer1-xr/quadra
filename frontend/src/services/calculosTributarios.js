@@ -27,22 +27,6 @@ export const calcularRetencion = (id, importe, { tasaIva = 10, absorbe = false }
 /** la retención de IVA a cuenta no procede si lo comprado en el mes, sin IVA, no llega a 10 jornales */
 export const correspondeRetenerIva = (comprasMesSinIva, fecha) => n0(comprasMesSinIva) >= 10 * jornalMinimo(fecha)
 
-/* ── IVA en ventas de bienes de personas físicas ────────────── */
-
-/** inmueble: 5 % sobre el 30 % del precio */
-export const ivaVentaInmueble = (precioConIva) => {
-  const sinIva = (Number(precioConIva) || 0) / 1.015
-  return { sinIva: n0(sinIva), exento: n0(sinIva * 0.7), base: n0(sinIva * 0.3), iva: n0(sinIva * 0.3 * 0.05) }
-}
-
-/** rodado cuyo IVA de compra se usó como crédito: 10 % sobre el 30 %. Sin crédito usado, todo exento */
-export const ivaVentaRodado = (precioConIva, usoCredito = true) => {
-  const p = Number(precioConIva) || 0
-  if (!usoCredito) return { sinIva: n0(p), exento: n0(p), base: 0, iva: 0 }
-  const sinIva = p / 1.03
-  return { sinIva: n0(sinIva), exento: n0(sinIva * 0.7), base: n0(sinIva * 0.3), iva: n0(sinIva * 0.3 * 0.1) }
-}
-
 /* ── IRE ────────────────────────────────────────────────────── */
 
 /**
@@ -114,16 +98,17 @@ export const presuncionesIdu = ({ saldoCaja = 0, faltanteCaja = 0, prestamosSoci
 /* ── IRP ────────────────────────────────────────────────────── */
 
 /**
- * Situación frente al IRP-RSP. Quien ya está inscripto liquida aunque el año no llegue al umbral;
- * con dos ejercicios seguidos sin superarlo puede declarar el cese (Decreto 3184/2019, art. 62).
+ * Situación frente al IRP-RSP. El inscripto presenta la declaración aunque el año no llegue al umbral,
+ * pero en ese caso no paga (Ley 6380/2019, art. 69). Con dos ejercicios seguidos sin superarlo
+ * puede declarar el cese (Decreto 3184/2019, art. 62, según material de clase).
  * anios: [{ anio, ingresos }], del más viejo al más nuevo, ingresos sin IVA ni aporte jubilatorio.
  */
 export const situacionIrp = (anios, inscripto) => {
   const supera = (a) => n0(a.ingresos) > valorVigente('umbralIrpRsp', `${a.anio}-12-31`)
   const ult = anios[anios.length - 1]
-  if (!ult) return { liquida: false, cese: false }
+  if (!ult) return { declara: false, paga: false, cese: false }
   const cese = Boolean(inscripto) && anios.length >= 2 && !supera(ult) && !supera(anios[anios.length - 2])
-  return { liquida: Boolean(inscripto) || supera(ult), cese }
+  return { declara: Boolean(inscripto) || supera(ult), paga: supera(ult), cese }
 }
 
 /** obligación 959: transacciones del año con criptoactivos por más de US$ 5.000 */
@@ -140,10 +125,10 @@ export const bonificacionFamiliar = (hijos, salario, fecha) => {
   return min == null || n0(salario) > 2 * min ? 0 : n0(min * 0.05 * (Number(hijos) || 0))
 }
 
-/** valor de la hora del mensualero (salario ÷ 240) con sus recargos */
+/** valor de la hora del mensualero (salario ÷ 240) con los recargos del art. 234: la extra nocturna es el doble de la nocturna */
 export const valorHoras = (salario) => {
   const h = (Number(salario) || 0) / 240
-  return { normal: n0(h), extraDiurna: n0(h * 1.5), nocturna: n0(h * 1.3), extraNocturna: n0(h * 2), feriado: n0(h * 2) }
+  return { normal: n0(h), extraDiurna: n0(h * 1.5), nocturna: n0(h * 1.3), extraNocturna: n0(h * 2.6), feriado: n0(h * 2) }
 }
 
 /** aguinaldo: doceava parte de lo remunerativo del año */

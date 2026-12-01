@@ -16,26 +16,39 @@ function LiquidacionSalarial({ restaurar = null }) {
 
     // Relación laboral
     salarioMensual: 0,
+    promedioSeisMeses: 0,
     fechaIngreso: '',
     fechaEgreso: '',
     modalidad: 'despido-injustificado',
     preavisoOtorgado: false,
     renunciaConPreaviso: true,
+    indemnizacionDoble: true,
+    fueroMaternal: false,
+    acuerdoMaternal: 0,
 
     // Pendiente de cobro
     diasPendientes: 0,
     horasExtras: 0,
-    tasaHoraExtra: 1.5,
+    horasExtrasNocturnas: 0,
+    horasFeriado: 0,
+    horasNocturnas: 0,
     bonificaciones: 0,
+    hijos: 0,
 
     // Vacaciones y aguinaldo
     vacacionesPendientes: 0,
-    vacacionesProporcionales: true,
+    vacacionesProporcionales: null, // sin elegir: según cómo termina la relación (art. 221)
+    proporcionVacaciones: 'dias',
     vacacionesDobles: false,
     extrasDelAnio: 0,
 
     // Descuentos
-    afiliadoIPS: true
+    afiliadoIPS: true,
+    ipsPreaviso: false,
+    ipsIndemnizacion: false,
+    anticipos: 0,
+    descuentoJudicial: 0,
+    otrosDescuentos: 0
   })
 
   const [resultado, setResultado] = useState(restaurar)
@@ -139,8 +152,11 @@ function LiquidacionSalarial({ restaurar = null }) {
 
               <section className="qm-block">
                 <h3 className="qm-legend">Relación laboral</h3>
-                <Var label="Salario mensual" hint="Si varía, el promedio de los últimos 6 meses" htmlFor="liq-S" unit="₲">
+                <Var label="Salario mensual" hint="El actual" htmlFor="liq-S" unit="₲">
                   <MoneyInput id="liq-S" value={formData.salarioMensual} onChange={set('salarioMensual')} />
+                </Var>
+                <Var label="Promedio de 6 meses" hint="Solo si el salario varía: base de la indemnización" htmlFor="liq-P" unit="₲">
+                  <MoneyInput id="liq-P" value={formData.promedioSeisMeses} onChange={set('promedioSeisMeses')} />
                 </Var>
                 <Var label="Fecha de ingreso" htmlFor="liq-t0">
                   <input id="liq-t0" className="qm-in qm-in--num qm-in--date" type="date" name="fechaIngreso" value={formData.fechaIngreso} onChange={handleChange} />
@@ -158,6 +174,23 @@ function LiquidacionSalarial({ restaurar = null }) {
                     </TermToggle>
                   </div>
                 )}
+                {esDespidoSinCausa && (
+                  <div className="qm-terms">
+                    {vista.estabilidad && (
+                      <TermToggle id="liq-doble" plain checked={formData.indemnizacionDoble} onChange={set('indemnizacionDoble')}>
+                        Indemnización doble por estabilidad (arts. 94 a 99)
+                      </TermToggle>
+                    )}
+                    <TermToggle id="liq-fuero" plain checked={formData.fueroMaternal} onChange={set('fueroMaternal')}>
+                      Embarazo, maternidad o adopción
+                    </TermToggle>
+                  </div>
+                )}
+                {esDespidoSinCausa && formData.fueroMaternal && (
+                  <Var label="Monto por fuero maternal" hint="Acordado o de la sentencia" htmlFor="liq-mat" unit="₲">
+                    <MoneyInput id="liq-mat" value={formData.acuerdoMaternal} onChange={set('acuerdoMaternal')} />
+                  </Var>
+                )}
                 {esRenuncia && (
                   <div className="qm-terms">
                     <TermToggle id="liq-renuncia-preaviso" plain checked={formData.renunciaConPreaviso} onChange={set('renunciaConPreaviso')}>
@@ -172,22 +205,21 @@ function LiquidacionSalarial({ restaurar = null }) {
                 <Var label="Días trabajados sin cobrar" hint="Del último mes" htmlFor="liq-d" unit="días">
                   <IntInput id="liq-d" value={formData.diasPendientes} onChange={set('diasPendientes')} min={0} max={31} />
                 </Var>
-                <Var label="Horas extras sin cobrar" htmlFor="liq-h" unit="h">
-                  <IntInput id="liq-h" value={formData.horasExtras} onChange={set('horasExtras')} />
-                </Var>
-                {formData.horasExtras > 0 && (
-                  <Var label="Recargo de las horas extras" wide>
-                    <SetChoice
-                      name="liq-k"
-                      label="Recargo de las horas extras"
-                      value={Number(formData.tasaHoraExtra) === 2 ? 2 : 1.5}
-                      options={[{ value: 1.5, label: '50 % (diurnas)' }, { value: 2, label: '100 % (nocturnas o feriados)' }]}
-                      onChange={(v) => set('tasaHoraExtra')(Number(v))}
-                    />
+                {[
+                  ['horasExtras', 'Horas extras diurnas', 'Recargo del 50 %'],
+                  ['horasExtrasNocturnas', 'Horas extras nocturnas', '100 % sobre la hora nocturna'],
+                  ['horasFeriado', 'Horas en feriado', 'Recargo del 100 %'],
+                  ['horasNocturnas', 'Horas nocturnas ordinarias', 'Recargo del 30 %']
+                ].map(([k, label, hint]) => (
+                  <Var key={k} label={label} hint={hint} htmlFor={`liq-${k}`} unit="h">
+                    <IntInput id={`liq-${k}`} value={formData[k]} onChange={set(k)} />
                   </Var>
-                )}
+                ))}
                 <Var label="Otros haberes sin cobrar" hint="Comisiones, bonos" htmlFor="liq-B" unit="₲">
                   <MoneyInput id="liq-B" value={formData.bonificaciones} onChange={set('bonificaciones')} />
+                </Var>
+                <Var label="Hijos con asignación familiar" hint="Menores de 17 años, del mes sin cobrar" htmlFor="liq-hijos">
+                  <IntInput id="liq-hijos" value={formData.hijos} onChange={set('hijos')} min={0} max={20} />
                 </Var>
               </section>
 
@@ -199,10 +231,24 @@ function LiquidacionSalarial({ restaurar = null }) {
                 <Var label="Horas extras y comisiones cobradas este año" hint="Suman al aguinaldo" htmlFor="liq-x" unit="₲">
                   <MoneyInput id="liq-x" value={formData.extrasDelAnio} onChange={set('extrasDelAnio')} />
                 </Var>
+                {vista.pagaVacProp && (
+                  <Var label="Proporción de las vacaciones" wide>
+                    <SetChoice
+                      name="liq-vm"
+                      label="Proporción de las vacaciones"
+                      value={formData.proporcionVacaciones}
+                      options={[{ value: 'dias', label: 'Por días (÷ 365)' }, { value: 'meses', label: 'Por meses (÷ 12)' }]}
+                      onChange={set('proporcionVacaciones')}
+                    />
+                  </Var>
+                )}
                 <div className="qm-terms">
-                  <TermToggle id="liq-vprop" plain checked={formData.vacacionesProporcionales} onChange={set('vacacionesProporcionales')}>
+                  <TermToggle id="liq-vprop" plain checked={vista.pagaVacProp} onChange={set('vacacionesProporcionales')}>
                     Pagar vacaciones proporcionales del año en curso
                   </TermToggle>
+                  {vista.pagaVacProp && (esRenuncia || formData.modalidad === 'despido-justificado') && (
+                    <p className="qm-warn">El art. 221 solo las exige si el contrato termina por causa imputable al empleador.</p>
+                  )}
                   {formData.vacacionesPendientes > 0 && (
                     <TermToggle id="liq-vdoble" plain checked={formData.vacacionesDobles} onChange={set('vacacionesDobles')}>
                       Pagar las no gozadas al doble (art. 221)
@@ -213,10 +259,29 @@ function LiquidacionSalarial({ restaurar = null }) {
 
               <section className="qm-block">
                 <h3 className="qm-legend">Descuentos</h3>
+                <Var label="Anticipos de salario" htmlFor="liq-ant" unit="₲">
+                  <MoneyInput id="liq-ant" value={formData.anticipos} onChange={set('anticipos')} />
+                </Var>
+                <Var label="Embargo o alimentos" hint="Por orden judicial" htmlFor="liq-jud" unit="₲">
+                  <MoneyInput id="liq-jud" value={formData.descuentoJudicial} onChange={set('descuentoJudicial')} />
+                </Var>
+                <Var label="Otros descuentos" hint="Los que admite el art. 240" htmlFor="liq-od" unit="₲">
+                  <MoneyInput id="liq-od" value={formData.otrosDescuentos} onChange={set('otrosDescuentos')} />
+                </Var>
                 <div className="qm-terms">
                   <TermToggle id="liq-ips" plain checked={formData.afiliadoIPS} onChange={set('afiliadoIPS')}>
                     Aporte IPS <span className="qm-terms__rate">{TASA_IPS} %</span>
                   </TermToggle>
+                  {formData.afiliadoIPS && vista.haberes.some((h) => h.key === 'preaviso') && (
+                    <TermToggle id="liq-ips-pre" plain checked={formData.ipsPreaviso} onChange={set('ipsPreaviso')}>
+                      El IPS alcanza al preaviso
+                    </TermToggle>
+                  )}
+                  {formData.afiliadoIPS && vista.haberes.some((h) => h.key === 'indemnizacion') && (
+                    <TermToggle id="liq-ips-ind" plain checked={formData.ipsIndemnizacion} onChange={set('ipsIndemnizacion')}>
+                      El IPS alcanza a la indemnización
+                    </TermToggle>
+                  )}
                 </div>
               </section>
             </div>
@@ -243,8 +308,9 @@ function LiquidacionSalarial({ restaurar = null }) {
               <Step kind="total" value={<>{g(vista.neto)} <small>₲</small></>}>Neto a cobrar</Step>
               {vista.enPrueba && <p className="qm-warn">Menos de un mes de antigüedad: período de prueba, sin preaviso ni indemnización (art. 60).</p>}
               {vista.estabilidad && esDespidoSinCausa && (
-                <p className="qm-warn">Con 10 años o más rige la estabilidad laboral (art. 94): el despido requiere causa probada ante un juez y, si no hay reintegro, la indemnización es doble. Este cálculo muestra la simple.</p>
+                <p className="qm-warn">Con 10 años rige la estabilidad (art. 94): el despido requiere causa probada ante un juez. Si no hay reintegro o cierra la empresa, la indemnización es doble.</p>
               )}
+              {vista.avisos.map((a) => <p className="qm-warn" key={a}>{a}</p>)}
               <p className="qm-deriv__note">
                 {!S
                   ? 'Ingresá el salario mensual para ver el cálculo.'
@@ -325,13 +391,17 @@ function LiquidacionSalarial({ restaurar = null }) {
             </div>
 
             <div className="leyes-footer">
-              <p><strong>Marco legal (Código del Trabajo, Ley 213/93 y Ley 496/95):</strong></p>
+              <p><strong>Marco legal (Código del Trabajo, Ley 213/93):</strong></p>
               <ul className="leyes-list">
                 <li>Art. 87 y 90: preaviso de 30, 45, 60 o 90 días según antigüedad; quien renuncia sin avisar debe la mitad</li>
-                <li>Art. 91 y 92: indemnización de 15 días de salario por año o fracción de más de 6 meses</li>
-                <li>Art. 218 a 221: vacaciones de 12, 18 o 30 días; las no gozadas se pagan</li>
-                <li>Art. 243 y 244: aguinaldo, la doceava parte de lo ganado en el año</li>
-                <li>IPS: aporte del trabajador del 9 % sobre lo que es salario; no aplica al aguinaldo, preaviso ni indemnización</li>
+                <li>Art. 91 y 92: indemnización de 15 salarios diarios por año o fracción de seis meses, sobre el promedio de los últimos 6 meses; la mitad para los herederos</li>
+                <li>Art. 94 a 99: con 10 años de antigüedad, la indemnización es doble</li>
+                <li>Art. 218 a 221: vacaciones de 12, 18 o 30 días; las causadas se pagan y las del año en curso, si la causa es del empleador</li>
+                <li>Art. 234: hora extra diurna +50 %, nocturna +30 %, extra nocturna +100 % sobre la hora nocturna, feriado +100 %</li>
+                <li>Art. 240 a 242: descuentos permitidos</li>
+                <li>Art. 243 y 244: aguinaldo, la doceava parte de lo devengado en el año</li>
+                <li>Art. 261 a 263: asignación familiar del 5 % del salario mínimo por hijo</li>
+                <li>IPS: aporte del trabajador del 9 %; el aguinaldo y la asignación familiar no aportan. Sobre el preaviso y la indemnización hay criterios distintos: confirmalo con el IPS</li>
               </ul>
             </div>
           </div>

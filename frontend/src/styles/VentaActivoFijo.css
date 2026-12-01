@@ -582,6 +582,9 @@
   transition: border-color 0.15s var(--q-ease, ease);
 }
 .afc-monto:focus-within { border-color: var(--q-accent); }
+.afc-monto--sub { padding-block: 2px; }
+.afc-monto--sub .afc-monto__moneda { font-size: 16px; }
+:root[data-theme] .q-app .q-content .afc-monto--sub input.qm-in.qm-in.qm-in--num { font-size: 16px; }
 .afc-monto__moneda { font-size: 22px; font-weight: 600; color: var(--q-ink-3); }
 .afc-monto .qm-in {
   flex: 1;

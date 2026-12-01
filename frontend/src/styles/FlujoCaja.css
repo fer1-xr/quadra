@@ -1,0 +1,16 @@
+.fc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
+.fc > * { min-width: 0; max-width: 100%; }
+.fc-datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px 16px; align-items: end; }
+.fc-datos label { display: grid; gap: 4px; font-size: 13px; color: var(--q-ink-2); }
+:root[data-theme] .q-app .q-content .fc-datos input.qm-in.qm-in { width: 100%; font-size: 15px; }
+.fc-datos { width: 100%; }
+.fc-tabla-wrap { width: 100%; overflow-x: auto; }
+.fc-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+.fc-tabla th, .fc-tabla td { padding: 6px 8px; border-bottom: 1px solid var(--q-line); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fc-tabla th[scope='row'], .fc-tabla thead th:first-child { position: sticky; left: 0; z-index: 1; text-align: left; font-weight: 500; color: var(--q-ink-2); background: var(--q-surface); }
+:root[data-theme] .q-app .q-content .fc-tabla td input.qm-in.qm-in.qm-in--num { width: 112px; min-width: 0; min-height: 0; padding: 4px 6px; font-size: 13px; text-align: right; }
+.fc-calc td { font-family: var(--q-mono); color: var(--q-ink-2); }
+.fc-calc.is-total th[scope='row'], .fc-calc.is-total td { font-weight: 650; color: var(--q-ink); background: var(--q-surface-2); }
+.fc-tabla td.is-neg { color: var(--q-err); }
+.fc-repetir { margin-left: 8px; padding: 0; font: inherit; font-size: 12px; color: var(--q-accent); background: none; border: 0; cursor: pointer; text-decoration: underline; }
+.fc-resumen { margin: 0; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }

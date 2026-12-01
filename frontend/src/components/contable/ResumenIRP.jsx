@@ -81,7 +81,7 @@ export default function ResumenIRP({ tipo = 'rsp' }) {
   ]
   const filasImpuesto = rsp
     ? [
-        { d: 'Monto sobre el que se calcula el impuesto a la renta', n: r.aplica ? `Aplica si los ingresos deducibles superan Gs. ${gs(UMBRAL_IRP_RSP)}` : `No aplica: los ingresos deducibles no superan Gs. ${gs(UMBRAL_IRP_RSP)}`, v: r.base, fuerte: true },
+        { d: 'Monto sobre el que se calcula el impuesto a la renta', n: r.aplica ? `Se paga si los ingresos gravados superan Gs. ${gs(UMBRAL_IRP_RSP)}` : `No se paga: los ingresos gravados no superan Gs. ${gs(UMBRAL_IRP_RSP)}. El inscripto igual presenta la declaración`, v: r.base, fuerte: true },
         ...r.tramos.map((t, k) => ({
           d: `Impuesto al ${pct(t.tasa)}`,
           n: k === 0 ? `Aplicable hasta Gs. ${gs(t.hasta)}` : t.hasta === Infinity ? `Por ingresos mayores a Gs. ${gs(t.desde)}` : `De Gs. ${gs(t.desde + 1)} a Gs. ${gs(t.hasta)}`,

@@ -6,7 +6,7 @@
  * la pantalla, el PDF y el Excel.
  */
 import { TIPOS, TIPOS_FISCALES, MESES, totalesDe, n0, facturasPendientes } from './contabilidad.js'
-import { TRAMOS_IRP, TOPE_DONACIONES, calcularFormulario, filasCapital } from './formularios.js'
+import { TRAMOS_IRP, UMBRAL_IRP_RSP, TOPE_DONACIONES, calcularFormulario, filasCapital } from './formularios.js'
 import { destinoIrp, importeRenta, conHerencia, conceptoIrpDe, casillaEgreso, casillasIngreso, enLibroIva } from './irp.js'
 
 /** impuestos con los que el cliente ve Documentos e Informes auxiliares */
@@ -183,8 +183,8 @@ export const historico = (docs, anioFin, n = 5, monto = (d) => importes(d).total
 
 /* ── resúmenes de IRP (servicios personales y ganancia de capital) ── */
 
-/** Gs. 80.000.000: con ingresos gravados por encima, el IRP-RSP se liquida */
-export const UMBRAL_IRP_RSP = 80000000
+/** con ingresos gravados por encima, el IRP-RSP se paga */
+export { UMBRAL_IRP_RSP }
 /** IRP-RGC: tasa única y renta neta presunta sobre el precio de venta */
 export const TASA_IRP_RGC = 0.08
 export const PRESUNTA_IRP_RGC = 0.3
@@ -212,7 +212,7 @@ const delEjercicio = (docs, ejercicio) => conHerencia(docs)
 /**
  * IRP por servicios personales (Formulario 515): ingresos menos egresos y
  * donaciones deducibles, con la escala progresiva del 8 %, 9 % y 10 %.
- * Solo se liquida si los ingresos deducibles superan el umbral.
+ * Solo se paga si los ingresos gravados superan el umbral; si no, el inscripto igual declara (art. 69).
  */
 export const resumenIRPRSP = (docs, ejercicio, { conIva = false, donaciones = 0, impuestos = [] } = {}) => {
   // lo que va al 516 no es de este informe

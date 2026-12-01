@@ -804,6 +804,8 @@ export const TRAMOS_IRP = [
   { casilla: 47, hasta: 150000000, tasa: 0.09 },
   { casilla: 48, hasta: Infinity, tasa: 0.10 }
 ]
+/** ingresos brutos gravados por encima de los cuales se paga el IRP-RSP */
+export const UMBRAL_IRP_RSP = 80000000
 export const TOPE_DONACIONES = 0.05
 const TOPE_PERDIDA = 0.2
 
@@ -870,9 +872,11 @@ function form515({ docs, ejercicio, conIva, impuestos, manual }) {
   x[38] = Math.min(Math.max(n0(x[34]) - n0(x[36]), 0), Math.round(x[29] * TOPE_PERDIDA))
   x[39] = x[37] - x[38]
   x[45] = x[29] - x[38]
+  // hasta el umbral se presenta la declaración, pero no se paga (Ley 6380/19, art. 69)
+  const paga = x[14] > UMBRAL_IRP_RSP
   let desde = 0
   TRAMOS_IRP.forEach((t) => {
-    const base = Math.max(Math.min(x[45], t.hasta) - desde, 0)
+    const base = paga ? Math.max(Math.min(x[45], t.hasta) - desde, 0) : 0
     x[t.casilla] = Math.round(base * t.tasa)
     desde = t.hasta
   })
@@ -1146,6 +1150,14 @@ export const calcularFormulario = (id, datos) => {
   }
 }
 
+/** falta el impuesto de un ejercicio anterior: la cuota sale solo del actual */
+const avisoAnticipo = (out, x, anterior, trasanterior, actual) => {
+  const faltan = [anterior, trasanterior].filter((c) => x[c] === undefined)
+  if (faltan.length && x[actual] > MINIMO_ANTICIPO) {
+    out.push(`Anticipos: sin dato en ${faltan.length === 1 ? `la casilla ${faltan[0]}` : `las casillas ${faltan.join(' y ')}`}, la cuota sale solo de este ejercicio. Si el cliente ya estaba en el régimen y no tuvo impuesto o no declaró, cargá 0 para promediar los tres (RG 123/2022).`)
+  }
+}
+
 /** lo que conviene revisar antes de presentar */
 export const avisosFormulario = (id, x, { docs, ejercicio, mes, manual, impuestos, conIva }) => {
   const out = []
@@ -1161,12 +1173,14 @@ export const avisosFormulario = (id, x, { docs, ejercicio, mes, manual, impuesto
   if (id === 'ct-form-500') {
     if (falta(110)) out.push('Sin saldo a favor del ejercicio anterior (casilla 110): se toma 0.')
     if (falta(113)) out.push('Sin anticipos pagados (casilla 113): se toma 0.')
+    avisoAnticipo(out, x, 265, 266, 124)
     if (falta(74) && falta(264) && !n0(x[74]) && !n0(x[264])) out.push('No hay gastos no deducibles: marcá sus cuentas en Plan de cuentas o cargalos en las casillas 74 y 264. El propio IRE ya se suma.')
     if (n0(x[18]) < 0 || n0(x[60]) < 0 || n0(x[10]) < 0) out.push('Hay un importe negativo en las casillas 10, 18 o 60: lo reclasificado a mano supera el saldo de las cuentas.')
   }
   if (id === 'ct-form-501') {
     if (falta(15)) out.push('Sin saldo a favor del ejercicio anterior (casilla 15): se toma 0.')
     if (falta(18)) out.push('Sin anticipos pagados (casilla 18): se toma 0.')
+    avisoAnticipo(out, x, 74, 75, 26)
   }
   if (id === 'ct-form-502') {
     if (x[10] > TOPE_RESIMPLE) out.push('Los ingresos superan ₲ 80.000.000: no corresponde el RESIMPLE y no se calculan cuotas.')
@@ -1174,6 +1188,7 @@ export const avisosFormulario = (id, x, { docs, ejercicio, mes, manual, impuesto
   }
   if (id === 'ct-form-515') {
     const auto = casillas515({ docs, ejercicio, conIva, impuestos })
+    if (x[14] > 0 && x[14] <= UMBRAL_IRP_RSP) out.push('Los ingresos gravados no superan ₲ 80.000.000: se presenta la declaración, pero no se paga impuesto (Ley 6380/19, art. 69).')
     if (auto.sinConcepto > 0) out.push(`Hay ₲ ${Math.round(auto.sinConcepto).toLocaleString('es-PY')} en egresos sin concepto: se tomaron como de la actividad (casilla 15). Clasificalos en Egresos.`)
     if (falta(21) && auto.x[21] > n0(x[21])) out.push(`Las donaciones suman ₲ ${auto.x[21].toLocaleString('es-PY')}: se deducen hasta el 5% de los ingresos gravados.`)
     if (auto.noDeducen) out.push(`${auto.noDeducen} ${auto.noDeducen === 1 ? 'egreso' : 'egresos'} en acciones o colocaciones de dinero: el instructivo del 515 no los menciona, así que se registran sin deducirse.`)

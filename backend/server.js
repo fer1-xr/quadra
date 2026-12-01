@@ -799,16 +799,20 @@ const MODALIDAD_LIQ = {
   'renuncia': 'Renuncia',
   'despido-injustificado': 'Despido sin causa',
   'despido-justificado': 'Despido con causa',
-  'retiro-justificado': 'Retiro con causa'
+  'retiro-justificado': 'Retiro con causa',
+  'fallecimiento': 'Fallecimiento'
 };
 
 const LEYES_LIQ = [
-  'Código del Trabajo (Ley 213/93 y Ley 496/95)',
+  'Código del Trabajo (Ley 213/93)',
   'Art. 87 y 90: preaviso de 30, 45, 60 o 90 días según antigüedad',
-  'Art. 91 y 92: indemnización de 15 días de salario por año o fracción de más de 6 meses',
+  'Art. 91 y 92: indemnización de 15 salarios diarios por año o fracción de seis meses',
+  'Art. 94 a 99: indemnización doble con 10 años de antigüedad',
   'Art. 218 a 221: vacaciones de 12, 18 o 30 días',
-  'Art. 243 y 244: aguinaldo, la doceava parte de lo ganado en el año',
-  'IPS: aporte del trabajador del 9 % sobre lo que es salario'
+  'Art. 234: recargos por horas extras, nocturnas y en feriado',
+  'Art. 243 y 244: aguinaldo, la doceava parte de lo devengado en el año',
+  'Art. 261 a 263: asignación familiar del 5 % del salario mínimo por hijo',
+  'IPS: aporte del trabajador del 9 %'
 ];
 
 function antiguedadTexto(a) {

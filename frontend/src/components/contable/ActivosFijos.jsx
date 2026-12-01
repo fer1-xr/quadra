@@ -275,6 +275,15 @@ function BienModal({ inicial, onCerrar }) {
                   <input id="af-baja" className="q-input" type="date" value={f.fechaBaja || ''} onChange={(e) => set({ fechaBaja: e.target.value })} />
                 </div>
               )}
+              {f.id && f.fechaBaja && !esTerreno && (
+                <div className="q-field">
+                  <label className="q-label" htmlFor="af-bajapor">Cuota del año de baja</label>
+                  <select id="af-bajapor" className="q-input" value={f.bajaPor || 'meses'} onChange={(e) => set({ bajaPor: e.target.value })}>
+                    <option value="meses">Por meses</option>
+                    <option value="dias">Por días</option>
+                  </select>
+                </div>
+              )}
             </div>
           </section>
 
@@ -674,7 +683,7 @@ export function RevaluoDepreciacion() {
                       <td className="ct-mono">{a.codigo || '—'}</td>
                       <td className="ct-nombre">
                         {a.descripcion}
-                        {f.baja && <div className="ct-sub">Baja {fechaCorta(a.fechaBaja)} · cuota por {Math.round(f.proporcion * 12)} meses</div>}
+                        {f.baja && <div className="ct-sub">Baja {fechaCorta(a.fechaBaja)} · cuota por {a.bajaPor === 'dias' ? `${Math.round(f.proporcion * (a.fechaBaja.slice(0, 4) % 4 ? 365 : 366))} días` : `${Math.round(f.proporcion * 12)} meses`}</div>}
                         {f.vfnUltimoIracis != null && f.anio === ANIO_LEY_6380 && <div className="ct-sub">VFN IRACIS/IRAGRO {gs(f.vfnUltimoIracis)}</div>}
                       </td>
                       <td className="ct-num">{gs(f.costo)}</td>

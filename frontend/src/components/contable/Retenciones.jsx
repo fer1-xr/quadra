@@ -10,6 +10,8 @@ import {
   TIPOS, CTA, totalesDe, lineasDe, gs, fechaCorta, hoyISO, formatearNumero, numeroValido, timbradoValido,
   siguienteNumero, timbradoVigente, analizarRuc, n0, fechaRapida, dvRuc, MESES, montoCancelado
 } from '../../services/contabilidad'
+import { RETENCIONES } from '../../services/normativa'
+import { correspondeRetenerIva } from '../../services/calculosTributarios'
 import '../../styles/AsientosManuales.css'
 import '../../styles/NotasCredito.css'
 import '../../styles/Retenciones.css'
@@ -31,6 +33,19 @@ const FORM_145 = [
 
 const normalizar = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const pct = (v) => Math.min(100, Math.max(0, Number(String(v).replace(',', '.')) || 0))
+
+// casos de retención de IVA: el porcentaje de cada uno. Los del exportador cambian según la tasa.
+const ef = (id) => Math.round(RETENCIONES.find((r) => r.id === id).efectiva * 100)
+const CASOS_IVA = [
+  { id: 'designado', label: 'Agente designado', p10: ef('iva-designado'), p5: ef('iva-designado') },
+  { id: 'designado-agricola', label: 'Agente designado, productos agrícolas', p10: ef('iva-designado-agricola'), p5: ef('iva-designado-agricola') },
+  { id: 'estado', label: 'Estado a proveedores', p10: ef('iva-estado'), p5: ef('iva-estado') },
+  { id: 'estado-honorarios', label: 'Estado, honorarios por sentencia', p10: ef('iva-estado-honorarios'), p5: ef('iva-estado-honorarios') },
+  { id: 'exportador', label: 'Exportador inscripto', p10: ef('iva-exportador-10'), p5: ef('iva-exportador-5') },
+  { id: 'exportador-agricola', label: 'Exportador, productos agrícolas', p10: ef('iva-exportador-agricola'), p5: ef('iva-exportador-agricola') }
+]
+// el mínimo de 10 jornales es de los agentes designados
+const CON_MINIMO = ['designado', 'designado-agricola']
 
 /* ── cálculo ────────────────────────────────────────────────── */
 
@@ -135,6 +150,11 @@ function ModalRetencion({ inicial, onCerrar, mesRef }) {
   const set = (c) => { setF((x) => ({ ...x, ...c })); setErrores([]) }
 
   const c = calcular(f)
+  // el caso deja de valer si se cambia un porcentaje a mano; el 30 % sin elegir es el del agente designado
+  const casoDe = CASOS_IVA.find((k) => k.id === (f.casoIva ?? 'designado'))
+  const casoIva = casoDe && pct(f.porc10) === casoDe.p10 && pct(f.porc5) === casoDe.p5 ? casoDe.id : ''
+  const sinIvaGs = (c.total - c.iva10 - c.iva5) * (f.moneda === 'PYG' ? 1 : Number(f.cambio) || 0)
+  const bajoMinimo = emitida && CON_MINIMO.includes(casoIva) && sinIvaGs > 0 && f.fecha >= '2023-07-01' && !correspondeRetenerIva(sinIvaGs, f.fecha)
   const doc = aDoc(f)
   const lineas = lineasDe(doc)
   const otros = comprobantes.items.filter((d) => d.id !== f.id)
@@ -437,6 +457,15 @@ function ModalRetencion({ inicial, onCerrar, mesRef }) {
                   {cotizando && <small>{cotizando}</small>}
                 </div>
               </div>
+
+              <div className="nc-fila rt-fila--145">
+                <label className="nc-label" htmlFor="rt-caso">Caso :</label>
+                <select id="rt-caso" className="nc-input nc-select" value={casoIva} onChange={(e) => { const k = CASOS_IVA.find((x) => x.id === e.target.value); set(k ? { casoIva: k.id, porc10: k.p10, porc5: k.p5 } : { casoIva: '' }) }}>
+                  <option value="">Porcentaje manual</option>
+                  {CASOS_IVA.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+                </select>
+              </div>
+              {bajoMinimo && <p className="rt-minimo">La operación no llega a 10 jornales mínimos, sin IVA. Si el total comprado a este proveedor en el mes tampoco llega, no corresponde retener.</p>}
 
               <div className="rt-grid">
                 {/* importes */}

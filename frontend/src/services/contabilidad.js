@@ -824,6 +824,12 @@ export const inicioDepreciacion = (activo) => {
 export const esAnterior6380 = (activo) => (Number((activo.fechaAlta || '').slice(0, 4)) || 0) < ANIO_LEY_6380
 const tieneVfn2019 = (a) => a.vfn2019 !== '' && a.vfn2019 != null && Number.isFinite(Number(a.vfn2019))
 
+/** día del año, de 1 a 366 */
+const diasDelAnio = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86400000) + 1
+}
+
 /**
  * Cuadro de depreciación de un bien, ejercicio por ejercicio, hasta `hasta`,
  * con las columnas del modelo de la RG 77/20:
@@ -832,13 +838,14 @@ const tieneVfn2019 = (a) => a.vfn2019 !== '' && a.vfn2019 != null && Number.isFi
  *   cuota (11)     = base ÷ (años de vida útil restantes al cierre + 1)
  *   VFN cierre (13) = base + residual − cuota
  * La cuota se calcula entera desde el ejercicio de compra o el siguiente; en el ejercicio
- * de venta o baja se prorratea por los meses transcurridos.
+ * de venta o baja se prorratea por los meses transcurridos o, si el bien lo indica (bajaPor: 'dias'), por los días.
  */
 export const cuadroActivoAnios = (activo, hasta) => {
   const anioAlta = Number((activo.fechaAlta || '').slice(0, 4)) || hasta
   const fechaBaja = activo.fechaBaja || ''
   const anioBaja = fechaBaja ? Number(fechaBaja.slice(0, 4)) : Infinity
   const mesBaja = fechaBaja ? Number(fechaBaja.slice(5, 7)) || 12 : 12
+  const propBaja = fechaBaja && activo.bajaPor === 'dias' ? diasDelAnio(fechaBaja) / diasDelAnio(`${anioBaja}-12-31`) : mesBaja / 12
   const coefs = activo.coeficientes || {}
   const pct = residualPctDe(activo)
   const costo = n0(activo.valorOrigen)
@@ -868,7 +875,7 @@ export const cuadroActivoAnios = (activo, hasta) => {
 
   for (let y = primerAnio; y <= Math.min(hasta, anioBaja); y++) {
     const coef = Number(coefs[y]) > 0 ? Number(coefs[y]) : 1
-    const proporcion = y === anioBaja ? mesBaja / 12 : 1
+    const proporcion = y === anioBaja ? propBaja : 1
 
     const restantes = vida ? Math.min(Math.max(fin - y, 0), vida) : 0
     const base = Math.round((vfn - residual) * coef)

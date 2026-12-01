@@ -8,6 +8,7 @@ import ChangePassword from './ChangePassword'
 import Sidebar from './Sidebar'
 import LiquidacionSalarial from './LiquidacionSalarial'
 import VentaActivoFijo from './VentaActivoFijo'
+import FlujoCaja from './FlujoCaja'
 import ImportarDocumentos from './ImportarDocumentos'
 import ControlPagos from './ControlPagos'
 import ConciliacionBancaria from './ConciliacionBancaria'
@@ -52,8 +53,6 @@ const VISTAS_CONTRIBUYENTE = new Set([
   ...Object.keys(VISTAS_CONTABLES)
 ])
 
-const FLUJO_VACIO = { periodo: '', ingresos: '', egresos: '', saldo: '', inversiones: '', financiamientos: '' }
-const num = (v) => Number(v) || 0
 
 function Dashboard({ user, onLogout, onUserUpdate }) {
   const [contribuyente, setContribuyente] = useState(() => leerJSON(CONTRIBUYENTE_KEY))
@@ -77,8 +76,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     setSidebarMode(m)
     setSidebarOpen(false)
   }
-  const [flujo, setFlujo] = useState(FLUJO_VACIO)
-  const [flujoCalculado, setFlujoCalculado] = useState(null)
+
   // resultado reabierto desde el Historial: { id, modulo, datos }
   const [restaurado, setRestaurado] = useState(null)
   // el plan Auxiliar no incluye el sistema contable
@@ -161,20 +159,6 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     setView(viewId || 'inicio')
   }
 
-  const calcularFlujo = () => {
-    const r = {
-      periodo: flujo.periodo,
-      saldoInicial: num(flujo.saldo),
-      ingresos: num(flujo.ingresos),
-      egresos: num(flujo.egresos),
-      inversiones: num(flujo.inversiones),
-      financiamientos: num(flujo.financiamientos)
-    }
-    r.flujoNeto = r.ingresos - r.egresos - r.inversiones + r.financiamientos
-    r.saldoFinal = r.saldoInicial + r.flujoNeto
-    setFlujoCalculado(r)
-  }
-
   // Qué módulos se pueden reabrir desde el Historial
   const abrirDesdeHistorial = {
     canOpen: (item) => ['rg90', 'flujo', 'liquidacion', 'activofijo', 'cotizacion', 'control-pagos'].includes(item.modulo) && moduloDisponible(contribuyente, item.modulo),
@@ -185,15 +169,6 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
         setTotalCoincidencias(d.totalCoincidencias ?? (d.discrepancies || []).filter((x) => x.status === 'success').length)
         setSessionId(d.sessionId || null)
         setView('rg90-results')
-        return
-      }
-      if (item.modulo === 'flujo') {
-        setFlujo({
-          periodo: d.periodo || '', ingresos: d.ingresos ?? '', egresos: d.egresos ?? '', saldo: d.saldoInicial ?? '',
-          inversiones: d.inversiones ?? '', financiamientos: d.financiamientos ?? ''
-        })
-        setFlujoCalculado(d)
-        setView('flujo')
         return
       }
       setRestaurado({ id: item.id, modulo: item.modulo, datos: d })
@@ -309,7 +284,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
       items: [
         { id: 'liquidacion', title: 'Liquidación Salarial', desc: 'Haberes, indemnización y aportes por empleado', icon: Calculator, sym: '−' },
         { id: 'activofijo', title: 'Venta de Activo Fijo', desc: 'Modalidad de facturación según bien y régimen', icon: Building2, sym: '%' },
-        { id: 'flujo', title: 'Flujo de Caja', desc: 'Saldo inicial, ingresos y egresos del período', icon: TrendingUp, sym: '+' },
+        { id: 'flujo', title: 'Flujo de Caja', desc: 'Proyección mensual con cobranza, mínimo y escenarios', icon: TrendingUp, sym: '+' },
         { id: 'cotizacion', title: 'Cotización', desc: 'Conversión al tipo de cambio de la DNIT', icon: LineChart, sym: '×' }
       ]
     },
@@ -706,57 +681,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
             )}
 
             {view === 'flujo' && (
-              <div className="q-sheet">
-              <PageHead
-                title="Flujo de Caja"
-                lede="Proyecta y analiza tu flujo de efectivo mensual."
-                equation={[{ v: 'S', sub: 'final' }, { op: '=' }, { v: 'S', sub: '0' }, { op: '+' }, { v: 'I' }, { op: '−' }, { v: 'E' }]}
-                caption="saldo inicial, ingresos y egresos"
-              />
-              <section className="q-panel">
-                <div className="q-form-grid">
-                  <div className="q-field">
-                    <label className="q-label" htmlFor="flujo-periodo">Mes/Período</label>
-                    <input id="flujo-periodo" className="q-input" type="text" placeholder="Ej: Enero 2026" value={flujo.periodo} onChange={(e) => { setFlujo({ ...flujo, periodo: e.target.value }); setFlujoCalculado(null) }} />
-                  </div>
-                  <div className="q-field">
-                    <label className="q-label" htmlFor="flujo-ingresos">Ingresos Totales</label>
-                    <input id="flujo-ingresos" className="q-input q-input--num" type="number" placeholder="Monto" value={flujo.ingresos} onChange={(e) => { setFlujo({ ...flujo, ingresos: e.target.value }); setFlujoCalculado(null) }} />
-                  </div>
-                  <div className="q-field">
-                    <label className="q-label" htmlFor="flujo-egresos">Egresos Totales</label>
-                    <input id="flujo-egresos" className="q-input q-input--num" type="number" placeholder="Monto" value={flujo.egresos} onChange={(e) => { setFlujo({ ...flujo, egresos: e.target.value }); setFlujoCalculado(null) }} />
-                  </div>
-                  <div className="q-field">
-                    <label className="q-label" htmlFor="flujo-saldo">Saldo Anterior</label>
-                    <input id="flujo-saldo" className="q-input q-input--num" type="number" placeholder="Saldo" value={flujo.saldo} onChange={(e) => { setFlujo({ ...flujo, saldo: e.target.value }); setFlujoCalculado(null) }} />
-                  </div>
-                  <div className="q-field">
-                    <label className="q-label" htmlFor="flujo-inversiones">Inversiones</label>
-                    <input id="flujo-inversiones" className="q-input q-input--num" type="number" placeholder="Monto" value={flujo.inversiones} onChange={(e) => { setFlujo({ ...flujo, inversiones: e.target.value }); setFlujoCalculado(null) }} />
-                  </div>
-                  <div className="q-field">
-                    <label className="q-label" htmlFor="flujo-financiamientos">Financiamientos</label>
-                    <input id="flujo-financiamientos" className="q-input q-input--num" type="number" placeholder="Monto" value={flujo.financiamientos} onChange={(e) => { setFlujo({ ...flujo, financiamientos: e.target.value }); setFlujoCalculado(null) }} />
-                  </div>
-                </div>
-                <button type="button" className="q-btn q-btn--primary" onClick={calcularFlujo}>Calcular Flujo de Caja</button>
-                {flujoCalculado && (
-                  <div className="q-flujo-result">
-                    <dl className="q-dl">
-                      <div><dt>Flujo neto del período</dt><dd className="q-mono">₲ {flujoCalculado.flujoNeto.toLocaleString('es-PY')}</dd></div>
-                      <div><dt>Saldo final</dt><dd className="q-mono">₲ {flujoCalculado.saldoFinal.toLocaleString('es-PY')}</dd></div>
-                    </dl>
-                    <GuardarEnNube
-                      modulo="flujo"
-                      titulo={`Flujo de Caja${flujoCalculado.periodo ? ` · ${flujoCalculado.periodo}` : ''}`}
-                      resumen={{ 'Flujo neto': flujoCalculado.flujoNeto, 'Saldo final': flujoCalculado.saldoFinal }}
-                      datos={flujoCalculado}
-                    />
-                  </div>
-                )}
-              </section>
-              </div>
+              <FlujoCaja key={restauradoDe('flujo')?.id} restaurar={restauradoDe('flujo')?.datos} />
             )}
 
             {view === 'cuenta' && (
