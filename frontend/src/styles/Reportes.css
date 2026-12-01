@@ -118,7 +118,7 @@
 }
 
 /* descarga de formularios de la DNIT */
-.am-modal.fm-modal { width: min(440px, 100%); }
+.am-modal.fm-modal { display: flex; flex-direction: column; width: min(620px, 100%); max-height: min(86vh, 860px); }
 .fm-modal__body { display: flex; flex-wrap: wrap; gap: 14px; padding: 8px 24px 4px; }
 .fm-modal__body .rp-campo { flex: 1 1 140px; }
 .fm-modal__body .q-input { width: 100%; min-width: 0; }
@@ -130,3 +130,22 @@
 .rp-irp .ct-tabla :is(td.ct-num, th.ct-der) { width: 190px; }
 .rp-irp__titulo { margin: 0; padding: 14px 14px 6px; }
 .rp-irp .ct-glosa { color: var(--q-ink-3); font-size: 12px; }
+.fm-cuerpo { display: grid; gap: 18px; padding: 14px 24px 4px; overflow-y: auto; min-height: 0; }
+.fm-sub { margin: 0 0 4px; font-size: 13px; font-weight: 650; color: var(--q-ink); }
+.fm-campos { display: grid; gap: 8px; margin-top: 10px; }
+.fm-campo { display: grid; grid-template-columns: minmax(0, 1fr) 168px; align-items: center; gap: 14px; font-size: 12.5px; color: var(--q-ink-2); }
+.fm-campo__txt { display: -webkit-box; overflow: hidden; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.fm-campo__txt b { margin-right: 4px; color: var(--q-ink); font-variant-numeric: tabular-nums; }
+.fm-campo .q-input { width: 100%; min-width: 0; }
+.fm-mas { margin-top: 10px; font-size: 12.5px; }
+.fm-res { display: grid; gap: 6px; margin: 8px 0 0; }
+.fm-res > div { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; }
+.fm-res dt { color: var(--q-ink-2); }
+.fm-res small { color: var(--q-ink-3); }
+.fm-res dd { margin: 0; font-weight: 650; color: var(--q-ink); font-variant-numeric: tabular-nums; }
+.fm-avisos { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--q-ink-2); }
+.fm-avisos li { display: flex; gap: 8px; align-items: flex-start; }
+.fm-avisos svg { flex: none; margin-top: 2px; }
+@media (max-width: 520px) {
+  .fm-campo { grid-template-columns: 1fr; gap: 4px; }
+}

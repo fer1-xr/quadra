@@ -116,6 +116,7 @@ export function InfRetenciones() {
     facturas: (d.aplicaciones || []).map((a) => a.numero).join(', '),
     base: n0(d.grav10) + n0(d.grav5),
     monto: d.anulado ? 0 : n0(d.monto),
+    renta: d.anulado ? 0 : n0(d.montoRenta),
     _tono: d.anulado ? '#6b7a90' : undefined
   })
   const filas = []
@@ -124,7 +125,7 @@ export function InfRetenciones() {
     if (!grupo.length) return
     filas.push({ _tipo: 'grupo', _rotulo: t === 'ret-emitida' ? 'Retenciones emitidas (a proveedores)' : 'Retenciones recibidas (de clientes)' })
     const fs = grupo.map(fila)
-    filas.push(...fs, { _tipo: 'subtotal', nombre: `Subtotal · ${fs.length}`, base: sumar(fs, 'base'), monto: sumar(fs, 'monto') })
+    filas.push(...fs, { _tipo: 'subtotal', nombre: `Subtotal · ${fs.length}`, base: sumar(fs, 'base'), monto: sumar(fs, 'monto'), renta: sumar(fs, 'renta') })
   })
   const todas = filas.filter((f) => !f._tipo)
   const emitidas = docs.filter((d) => d.tipo === 'ret-emitida' && !d.anulado).reduce((s, d) => s + n0(d.monto), 0)
@@ -132,8 +133,8 @@ export function InfRetenciones() {
 
   return (
     <Reporte
-      titulo="Retenciones de IVA"
-      lede="Comprobantes de retención emitidos a tus proveedores y recibidos de tus clientes en el período, con las facturas que alcanzan. Las recibidas se descuentan en el Formulario 120."
+      titulo="Retenciones"
+      lede="Comprobantes de retención emitidos a tus proveedores y recibidos de tus clientes en el período, con las facturas que alcanzan. Las recibidas de IVA se descuentan en el Formulario 120; las de renta, en la declaración anual."
       equation={[{ v: 'Ret' }, { op: '=' }, { v: 'IVA' }, { op: '×' }, { v: '%' }]}
       caption="retención de IVA"
       status={comprobantes.status}
@@ -157,7 +158,8 @@ export function InfRetenciones() {
         { k: 'nombre', t: 'Razón social', w: 2.6, ancho: true },
         { k: 'facturas', t: 'Facturas', w: 2.2 },
         { k: 'base', t: 'Gravado', w: 1.2, monto: true },
-        { k: 'monto', t: 'Retenido', w: 1.2, monto: true }
+        { k: 'monto', t: 'Retenido IVA', w: 1.2, monto: true },
+        { k: 'renta', t: 'Retenido renta', w: 1.2, monto: true }
       ]}
       filas={filas}
       total={todas.length ? { nombre: 'Total', base: sumar(todas, 'base'), monto: sumar(todas, 'monto') } : null}

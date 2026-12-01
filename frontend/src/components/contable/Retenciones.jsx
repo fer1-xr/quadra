@@ -8,7 +8,7 @@ import { Buscador } from './AsientosManuales'
 import { API_BASE_URL, authHeaders } from '../../services/api'
 import {
   TIPOS, CTA, totalesDe, lineasDe, gs, fechaCorta, hoyISO, formatearNumero, numeroValido, timbradoValido,
-  siguienteNumero, timbradoVigente, analizarRuc, n0, fechaRapida, dvRuc, MESES
+  siguienteNumero, timbradoVigente, analizarRuc, n0, fechaRapida, dvRuc, MESES, montoCancelado
 } from '../../services/contabilidad'
 import '../../styles/AsientosManuales.css'
 import '../../styles/NotasCredito.css'
@@ -43,7 +43,7 @@ const calcular = (f) => {
   const iva5 = g5 / 21
   const ret10 = (iva10 * pct(f.porc10)) / 100
   const ret5 = (iva5 * pct(f.porc5)) / 100
-  return { g10, g5, ex, iva10, iva5, ret10, ret5, total: g10 + g5 + ex, retenido: ret10 + ret5 }
+  return { g10, g5, ex, iva10, iva5, ret10, ret5, total: g10 + g5 + ex, retenido: ret10 + ret5, renta: f.tipo === 'ret-recibida' ? Number(f.retRenta) || 0 : 0 }
 }
 
 /* ── formulario ─────────────────────────────────────────────── */
@@ -68,6 +68,7 @@ const formVacio = (tipo, fecha = '') => ({
   exentas: '',
   porc10: 30,
   porc5: 30,
+  retRenta: '',
   comprobantesRet: [],
   cuenta: TIPOS[tipo].lado === 'compra' ? CTA.PROVEEDORES : CTA.DEUDORES,
   concepto: ''
@@ -103,6 +104,7 @@ const aDoc = (f) => {
     ...f,
     numero,
     monto: f.anulado ? 0 : Math.round(c.retenido * tc),
+    montoRenta: f.anulado ? 0 : Math.round(c.renta * tc),
     ivaFactura: Math.round((c.iva10 + c.iva5) * tc),
     porcentaje: pct(f.porc10),
     facturaRef: f.comprobantesRet.map((x) => x.numero).join(', ')
@@ -238,20 +240,23 @@ function ModalRetencion({ inicial, onCerrar, mesRef }) {
     else if (!d.fecha.startsWith(String(ejercicio))) errs.push(`La fecha tiene que estar dentro del ejercicio ${ejercicio}.`)
     if (timPropio && d.fecha && !timbradoVigente(timPropio, d.fecha)) errs.push(`El timbrado ${timPropio.numero} no está vigente el ${fechaCorta(d.fecha)}.`)
     if (f.moneda !== 'PYG' && !(Number(f.cambio) > 0)) errs.push('Indicá la tasa de cambio.')
-    if (!f.anulado && !d.monto) errs.push('El importe retenido tiene que ser mayor a cero: cargá las gravadas y el porcentaje.')
+    if (!f.anulado && !d.monto && !d.montoRenta) errs.push(`El importe retenido tiene que ser mayor a cero: cargá las gravadas y el porcentaje${emitida ? '' : ', o la retención de renta'}.`)
     if (!d.cuenta) errs.push('Elegí la cuenta que se cancela en la pestaña del asiento.')
     if (repetido) errs.push(`Ya está cargada la retención ${repetido.numero} del ${fechaCorta(repetido.fecha)}.`)
     if (errs.length) { setErrores(errs); setTab('encabezado'); return }
 
     personas.asegurar(d.personaRuc, d.personaNombre.trim(), emitida ? 'proveedor' : 'cliente')
     const tc = f.moneda === 'PYG' ? 1 : Number(f.cambio) || 1
-    // cuánto cancela de cada factura: su IVA por el porcentaje
-    const aplicaciones = d.anulado ? [] : facturasPersona
-      .filter((fac) => f.comprobantesRet.some((x) => x.facturaId === fac.id))
-      .map((fac) => {
-        const x = totalesDe(fac)
-        return { facturaId: fac.id, numero: fac.numero, monto: Math.round((x.iva10 * pct(f.porc10) + x.iva5 * pct(f.porc5)) / 100) }
-      })
+    // cuánto cancela de cada factura: su IVA por el porcentaje, más su parte de la retención de renta
+    const marcadas = facturasPersona.filter((fac) => f.comprobantesRet.some((x) => x.facturaId === fac.id))
+    const totalMarcadas = marcadas.reduce((s, fac) => s + totalesDe(fac).total, 0)
+    let rentaResto = n0(d.montoRenta)
+    const aplicaciones = d.anulado ? [] : marcadas.map((fac, i) => {
+      const x = totalesDe(fac)
+      const renta = i === marcadas.length - 1 ? rentaResto : Math.round((n0(d.montoRenta) * x.total) / (totalMarcadas || 1))
+      rentaResto -= renta
+      return { facturaId: fac.id, numero: fac.numero, monto: Math.round((x.iva10 * pct(f.porc10) + x.iva5 * pct(f.porc5)) / 100) + renta }
+    })
     const { fechaTxt, est, pto, nro, ...resto } = d
     comprobantes.guardar({
       ...resto,
@@ -259,6 +264,7 @@ function ModalRetencion({ inicial, onCerrar, mesRef }) {
       grav10: n0(f.grav10),
       grav5: n0(f.grav5),
       exentas: n0(f.exentas),
+      retRenta: Number(f.retRenta) || 0,
       porc10: pct(f.porc10),
       porc5: pct(f.porc5),
       cambio: tc,
@@ -309,7 +315,7 @@ function ModalRetencion({ inicial, onCerrar, mesRef }) {
           <p className="nc-nota">
             {emitida
               ? `La retención queda como deuda a ingresar a la DNIT en ${CTA.RET_IVA_A_INGRESAR} · ${nombreCuenta(CTA.RET_IVA_A_INGRESAR)}.`
-              : `La retención queda como crédito a tu favor en ${CTA.RET_IVA_RECIBIDAS} · ${nombreCuenta(CTA.RET_IVA_RECIBIDAS)}.`}
+              : `La retención de IVA queda como crédito a tu favor en ${CTA.RET_IVA_RECIBIDAS} · ${nombreCuenta(CTA.RET_IVA_RECIBIDAS)}${doc.montoRenta ? `, y la de renta en ${CTA.RET_RENTA_RECIBIDAS} · ${nombreCuenta(CTA.RET_RENTA_RECIBIDAS)}` : ''}.`}
           </p>
         )}
         <table className="nc-tabla">
@@ -457,11 +463,20 @@ function ModalRetencion({ inicial, onCerrar, mesRef }) {
                 <label className="nc-label" htmlFor="rt-total">Total :</label>
                 {ro(enMoneda(c.total), 'rt-total', 'Total')}
                 <span /><span />
-                <label className="nc-label" htmlFor="rt-ret">Importe Retenido :</label>
-                {ro(enMoneda(c.retenido), 'rt-ret', 'Importe retenido')}
+                <label className="nc-label" htmlFor="rt-ret">{emitida ? 'Importe Retenido :' : 'Retenido IVA :'}</label>
+                {ro(enMoneda(c.retenido), 'rt-ret', emitida ? 'Importe retenido' : 'Importe retenido de IVA')}
+                {!emitida && (
+                  <>
+                    <label className="nc-label" htmlFor="rt-renta">Ret. Renta :</label>
+                    {monto('retRenta', 'rt-renta', 'Retención de renta (IRE o IRP)')}
+                    <span /><span /><span /><span />
+                    <label className="nc-label" htmlFor="rt-todo">Importe Retenido :</label>
+                    {ro(enMoneda(c.retenido + c.renta), 'rt-todo', 'Importe retenido total')}
+                  </>
+                )}
               </div>
-              {f.moneda !== 'PYG' && Number(f.cambio) > 0 && c.retenido > 0 && (
-                <p className="nc-equiv">Equivale a ₲ {gs(doc.monto)} retenidos</p>
+              {f.moneda !== 'PYG' && Number(f.cambio) > 0 && c.retenido + c.renta > 0 && (
+                <p className="nc-equiv">Equivale a ₲ {gs(doc.monto + doc.montoRenta)} retenidos</p>
               )}
               {f.anulado && <p className="nc-nota rt-aviso-anul">Anulada: queda registrada con su número, pero no genera asiento ni cancela saldo.</p>}
 
@@ -548,7 +563,7 @@ export default function Retenciones({ tipo }) {
     { id: 'fecha', label: 'Fecha', valor: (d) => d.fecha },
     { id: 'nombre', label: emitida ? 'Proveedor' : 'Cliente', valor: (d) => d.personaNombre, ancho: true },
     { id: 'moneda', label: 'Moneda', valor: (d) => MONEDAS.find((m) => m.id === (d.moneda || 'PYG'))?.label },
-    { id: 'total', label: 'Total', valor: (d) => n0(d.monto), num: true }
+    { id: 'total', label: 'Total', valor: montoCancelado, num: true }
   ]
 
   const q = normalizar(busca)
@@ -656,7 +671,7 @@ export default function Retenciones({ tipo }) {
                   <td className="ct-mono">{fechaCorta(d.fecha)}</td>
                   <td className="ct-nombre" title={d.personaNombre}>{d.personaNombre}</td>
                   <td>{MONEDAS.find((m) => m.id === (d.moneda || 'PYG'))?.label}</td>
-                  <td className="ct-num ct-strong">{gs(d.monto)}</td>
+                  <td className="ct-num ct-strong">{gs(montoCancelado(d))}{n0(d.montoRenta) > 0 && <small className="ct-sub"> · renta {gs(d.montoRenta)}</small>}</td>
                 </tr>
               ))}
             </tbody>
@@ -664,7 +679,7 @@ export default function Retenciones({ tipo }) {
               <tfoot>
                 <tr className="ct-total">
                   <td colSpan={4}>{ordenadas.length} {ordenadas.length === 1 ? 'retención' : 'retenciones'}{ordenadas.length > vigentes.length ? ` (${ordenadas.length - vigentes.length} anulada${ordenadas.length - vigentes.length === 1 ? '' : 's'})` : ''} · total {periodoTxt}</td>
-                  <td className="ct-num">{gs(vigentes.reduce((sm, d) => sm + n0(d.monto), 0))}</td>
+                  <td className="ct-num">{gs(vigentes.reduce((sm, d) => sm + montoCancelado(d), 0))}</td>
                 </tr>
               </tfoot>
             )}

@@ -18,6 +18,7 @@ import {
   TIPOS_GASTO, etiquetaGasto
 } from '../../services/contabilidad'
 import { leerLibro } from '../../services/importarLibro'
+import { EGRESOS_IRP } from '../../services/formularios'
 import '../../styles/LibroIVA.css'
 
 /* ── constantes ─────────────────────────────────────────────── */
@@ -77,7 +78,8 @@ const formVacio = (tipo, fecha = '') => ({
   asociado: '',
   concepto: '',
   caracter: 'original',
-  gasto: 'directo'
+  gasto: 'directo',
+  egresoIrp: 'actividad'
 })
 
 const formDesdeDoc = (d) => {
@@ -156,6 +158,7 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
     .concat(f.personaRuc && f.personaNombre && !personas.items.some((p) => p.ruc === f.personaRuc)
       ? [{ value: f.personaRuc, code: f.personaRuc, text: f.personaNombre, label: `${f.personaRuc} · ${f.personaNombre}`, search: `${f.personaRuc} ${f.personaNombre}`, extra: 'nuevo' }]
       : []), [personas.items, esCompra, f.personaRuc, f.personaNombre])
+  const conIrp = (contribuyente.impuestos || []).some((i) => i === 'irp' || i === 'irp_rsp')
   const opcionesCuenta = useMemo(() => imputables.map((c) => ({
     value: c.codigo, code: c.codigo, text: c.nombre, label: `${c.codigo} · ${c.nombre}`, search: `${c.codigo} ${c.nombre}`
   })), [imputables])
@@ -542,6 +545,15 @@ function ModalComprobante({ inicial, tipos, onCerrar, mesRef }) {
                         {TIPOS_GASTO.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
                       </select>
                       <small className="ct-hint">{TIPOS_GASTO.find((g) => g.id === (f.gasto || 'directo'))?.ayuda}</small>
+                    </div>
+                  )}
+                  {esCompra && conIrp && (
+                    <div className="q-field">
+                      <label className="q-label" htmlFor="lf-egreso-irp">Egreso para el IRP</label>
+                      <select id="lf-egreso-irp" className="q-input ct-select" value={f.egresoIrp || 'actividad'} onChange={(e) => set({ egresoIrp: e.target.value })} {...nav}>
+                        {EGRESOS_IRP.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+                      </select>
+                      <small className="ct-hint">Va a la casilla {EGRESOS_IRP.find((g) => g.id === (f.egresoIrp || 'actividad'))?.casilla} del Formulario 515.</small>
                     </div>
                   )}
                   <div className="q-field">

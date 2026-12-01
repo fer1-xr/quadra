@@ -7,7 +7,7 @@
  */
 import {
   TIPOS, TIPOS_FISCALES, CTA, totalesDe, n0, nivelDe, compararCodigos, armarDiario, armarMayor,
-  saldoPersona, facturasPendientes, cuadroActivo, CATEGORIAS_ACTIVO, MESES
+  saldoPersona, facturasPendientes, cuadroActivo, CATEGORIAS_ACTIVO, MESES, montoCancelado
 } from './contabilidad.js'
 
 /* ── catálogo de libros ─────────────────────────────────────── */
@@ -249,7 +249,7 @@ export const extractoPersona = (docs, ruc, lado) => {
     .sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '') || (a.creadoEn || '').localeCompare(b.creadoEn || ''))
     .map((d) => {
       const t = TIPOS[d.tipo]
-      const importe = TIPOS_FISCALES.includes(d.tipo) ? t.signo * totalesDe(d).total : -n0(d.monto)
+      const importe = TIPOS_FISCALES.includes(d.tipo) ? t.signo * totalesDe(d).total : -montoCancelado(d)
       saldo += importe
       return { id: d.id, fecha: d.fecha, tipo: d.tipo, label: t.label, numero: d.numero, cargo: importe > 0 ? importe : 0, abono: importe < 0 ? -importe : 0, saldo }
     })

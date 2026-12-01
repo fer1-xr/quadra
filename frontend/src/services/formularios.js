@@ -5,12 +5,13 @@
  *  - 120 IVA, versión 4 (mensual)
  *  - 515 IRP Rentas derivadas de la prestación de servicios personales, versión 1 (anual)
  *  - 516 IRP Rentas y ganancias del capital, versión 2 (anual)
- *  - 500 IRE Régimen General, versión 2 (anual)
+ *  - 500 IRE Régimen General, versión 3 (anual)
  *  - 501 IRE Simple, versión 2 (anual)
- * Las casillas que no surgen de los datos de Quadra quedan en blanco.
+ *  - 502 IRE RESIMPLE, versión 1 (anual)
+ * Las casillas que no surgen de los datos de Quadra las carga el usuario o quedan en blanco.
  */
-import { totalesDe, n0 } from './contabilidad.js'
-import { impuestosActivos, saldosAl, saldosJerarquicos } from './informes.js'
+import { totalesDe, n0, TIPOS, TIPOS_FISCALES } from './contabilidad.js'
+import { saldosAl, saldosJerarquicos } from './informes.js'
 
 /* ── catálogo ───────────────────────────────────────────────── */
 
@@ -19,14 +20,15 @@ export const FORMULARIOS = [
   { id: 'ct-form-515', numero: '515', nombre: 'IRP-RSP', periodo: 'anual', para: ['irp_rsp', 'irp'] },
   { id: 'ct-form-516', numero: '516', nombre: 'IRP-RGC', periodo: 'anual', para: ['irp_rgc', 'irp'] },
   { id: 'ct-form-500', numero: '500', nombre: 'IRE General', periodo: 'anual', para: ['ire_general'] },
-  { id: 'ct-form-501', numero: '501', nombre: 'IRE Simple', periodo: 'anual', para: ['ire_simple'] }
+  { id: 'ct-form-501', numero: '501', nombre: 'IRE Simple', periodo: 'anual', para: ['ire_simple'] },
+  { id: 'ct-form-502', numero: '502', nombre: 'IRE RESIMPLE', periodo: 'anual', para: ['ire_resimple'] }
 ]
 
 export const formularioDe = (id) => FORMULARIOS.find((f) => f.id === id)
 
-/** formularios de los impuestos configurados (o de la actividad elegida); sin impuestos, todos */
+/** formularios de todos los impuestos del cliente, sin importar la actividad elegida al ingresar; sin impuestos, todos */
 export const formulariosPara = (contribuyente) => {
-  const imps = impuestosActivos(contribuyente)
+  const imps = Array.isArray(contribuyente?.impuestos) ? contribuyente.impuestos : []
   if (!imps.length) return FORMULARIOS
   return FORMULARIOS.filter((f) => f.para.some((id) => imps.includes(id)))
 }
@@ -274,7 +276,7 @@ const ESTRUCTURAS = {
   },
 
   'ct-form-500': {
-    titulo: ['IMPUESTO A LA', 'RENTA', 'EMPRESARIAL', 'GENERAL'], version: 'VERSIÓN 2', color: '#2a9d9a', periodo: 'anual',
+    titulo: ['IMPUESTO A LA', 'RENTA', 'EMPRESARIAL', 'GENERAL'], version: 'VERSIÓN 3', color: '#2a9d9a', periodo: 'anual',
     aviso: 'RÉGIMEN GENERAL PARA EMPRESAS O ENTIDADES QUE REALICEN OPERACIONES GRAVADAS Y/O EXONERADAS POR EL IMPUESTO A LA RENTA EMPRESARIAL (IRE)',
     rubros: [
       {
@@ -352,10 +354,11 @@ const ESTRUCTURAS = {
           { txt: 'Menos: Gastos relacionados a ingresos gravados obtenidos en operaciones internacionales alcanzadas por el Régimen Presunto', c: [69, null] },
           { txt: 'Menos: Gastos relacionados a ingresos gravados obtenidos de actividades de forestación o enajenación de inmuebles urbanos y rurales alcanzados por el Régimen Presunto', c: [70, null] },
           { txt: 'Menos: Gastos relacionados a ingresos gravados obtenidos de actividades de comercialización de productos establecidos en el Régimen Especial', c: [71, null] },
+          { txt: 'Menos: Beneficios otorgados a los trabajadores en relación de dependencia, conforme al art. 93 de la Constitución Nacional, no deducibles', c: [264, null] },
           { txt: 'Menos: Impuesto a la Renta Empresarial', c: [72, null] },
           { txt: 'Menos: Gastos relacionados a ingresos no gravados por el IRE, exentos y exonerados', c: [73, null] },
           { txt: 'Menos: Otros gastos no deducibles', c: [74, null] },
-          { txt: 'G- TOTAL DE GASTOS DEDUCIBLES (Diferencia entre la casilla 83 y el resultado de la sumatoria de las casillas 66 al 74)', c: [null, 84], total: true },
+          { txt: 'G- TOTAL DE GASTOS DEDUCIBLES (Diferencia entre la casilla 83 y el resultado de la sumatoria de las casillas 66 al 74 y 264)', c: [null, 84], total: true },
           { txt: 'H- RENTA NETA ANTES DE LA DEDUCCIÓN DE LOS INTERESES SEÑALADOS EN EL NUMERAL 23 DEL ART. 15 DE LA LEY (Diferencia entre la casilla 82 y 84)', c: [null, 85], total: true },
           { txt: 'Total de Intereses por préstamos, regalías y asistencia técnica cuando lo realicen el socio o accionista de la empresa, la casa matriz u otras sucursales o agencias del exterior, o entre empresas vinculadas', c: [75, null] },
           { txt: 'Porción deducible del monto declarado en la casilla 75, correspondiente a Intereses por préstamos, regalías y asistencia técnica cuando lo realicen el socio o accionista de la empresa, la casa matriz u otras sucursales o agencias del exterior, o entre empresas vinculadas (No podrá superar el 30% del valor de la casilla 85)', c: [76, null] },
@@ -435,11 +438,14 @@ const ESTRUCTURAS = {
       {
         titulo: 'RUBRO 9 - DETERMINACIÓN DE ANTICIPOS PARA EL SIGUIENTE EJERCICIO FISCAL', cols: IMPORTE,
         filas: [
-          { inc: 'a', txt: 'Impuesto liquidado del ejercicio (Proviene de la casilla 120 del Rubro 8)', c: [124] },
-          { inc: 'b', txt: 'Retenciones y Percepciones computables (Proviene de la sumatoria de las casillas 111 y 112)', c: [125] },
-          { inc: 'c', txt: 'Anticipos a ingresar para el siguiente ejercicio (Diferencia entre las casillas 124 y 125, cuando el monto de la casilla 124 sea mayor)', c: [126] },
-          { inc: 'd', txt: 'Saldo a favor del contribuyente del ejercicio que se liquida (Proviene de la casilla 115. Consignar hasta el monto de la casilla 126)', c: [127] },
-          { inc: 'e', txt: 'Cuotas de anticipos a ingresar. (Casilla 126 - casilla 127) x 25%', c: [128], total: true }
+          { inc: 'a', txt: 'Impuesto liquidado en el presente ejercicio (Proviene de la casilla 120 del Rubro 8)', c: [124] },
+          { inc: 'b', txt: 'Impuesto liquidado en el ejercicio anterior (Proviene de la casilla 120 del Rubro 8 de la Declaración Jurada del ejercicio fiscal anterior)', c: [265] },
+          { inc: 'c', txt: 'Impuesto liquidado en el ejercicio anterior al señalado en el inciso "b" del presente rubro (Proviene de la casilla 120 del Rubro 8 de la Declaración Jurada del ejercicio fiscal anterior al señalado en el inciso "b" del presente rubro)', c: [266] },
+          { inc: 'd', txt: 'Promedio del Impuesto a la Renta liquidado en los últimos tres ejercicios fiscales o Impuesto liquidado en el presente ejercicio, en caso que no haya aún transcurrido tres ejercicios fiscales para el contribuyente', c: [267] },
+          { inc: 'e', txt: 'Retenciones y Percepciones computables (Proviene de la sumatoria de las casillas 111 y 112)', c: [125] },
+          { inc: 'f', txt: 'Anticipos a ingresar para el siguiente ejercicio (Diferencia entre las casillas 267 y 125, cuando el monto de la casilla 267 sea mayor)', c: [126] },
+          { inc: 'g', txt: 'Saldo a favor del contribuyente del ejercicio que se liquida (Proviene de la casilla 115. Consignar hasta el monto de la casilla 126)', c: [127] },
+          { inc: 'h', txt: 'Cuotas de anticipos a ingresar. (Casilla 126 - casilla 127) x 25%', c: [128], total: true }
         ]
       },
       {
@@ -518,22 +524,113 @@ const ESTRUCTURAS = {
         ]
       }
     ]
+  },
+
+  'ct-form-502': {
+    titulo: ['IMPUESTO A LA', 'RENTA', 'EMPRESARIAL', 'RESIMPLE'], version: 'VERSIÓN 1', color: '#2a9d9a', periodo: 'anual',
+    aviso: 'RÉGIMEN SIMPLIFICADO PARA PEQUEÑAS EMPRESAS UNIPERSONALES QUE REALICEN OPERACIONES GRAVADAS POR EL IMPUESTO A LA RENTA EMPRESARIAL. NO APLICABLE A IMPORTADORES Y EXPORTADORES',
+    rubros: [
+      {
+        titulo: 'RUBRO 1 - INFORME ANUAL DE INGRESOS BRUTOS DEVENGADOS', cols: IMPORTE,
+        filas: [
+          { inc: 'a', txt: 'INGRESOS TOTALES DEL EJERCICIO: Suma de los ingresos brutos devengados durante el ejercicio fiscal que se declara.', c: [10] }
+        ]
+      },
+      {
+        titulo: 'RUBRO 2 - DETERMINACIÓN DE LAS CUOTAS A PAGAR EN EL EJERCICIO FISCAL SIGUIENTE', cols: [I('FECHA DE VENCIMIENTO'), I('IMPUESTO A PAGAR')],
+        filas: [
+          { inc: 'a', txt: 'IMPUESTO A PAGAR EN EL PRIMER TRIMESTRE', c: [11, 15] },
+          { inc: 'b', txt: 'IMPUESTO A PAGAR EN EL SEGUNDO TRIMESTRE', c: [12, 16] },
+          { inc: 'c', txt: 'IMPUESTO A PAGAR EN EL TERCER TRIMESTRE', c: [13, 17] },
+          { inc: 'd', txt: 'IMPUESTO A PAGAR EN EL CUARTO TRIMESTRE', c: [14, 18] },
+          { inc: 'e', txt: 'TOTAL DE IMPUESTO A LA RENTA EMPRESARIAL A PAGAR EN EL AÑO', c: [null, 19], total: true }
+        ]
+      },
+      {
+        titulo: 'RUBRO 3 - DETERMINACIÓN DEL IMPUESTO POR CLAUSURA O TRASLADO DE RÉGIMEN DE LIQUIDACIÓN', cols: [I('FECHA DE VENCIMIENTO'), I('IMPUESTO A PAGAR')],
+        filas: [
+          { inc: 'a', txt: 'TOTAL DE IMPUESTO A LA RENTA EMPRESARIAL A PAGAR EN EL AÑO', c: [20, 21], total: true }
+        ]
+      }
+    ]
   }
 }
 
 export const estructuraDe = (id) => ESTRUCTURAS[id]
 
+/* ── datos que carga el usuario ─────────────────────────────── */
+
+/**
+ * Casillas que Quadra no puede deducir (saldo anterior, anticipos, pérdidas…).
+ * `principales` se muestran siempre; `otras`, al pedirlas. Lo cargado reemplaza
+ * al valor automático y los totales se recalculan con eso.
+ */
+const rango = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
+const CARGABLES = {
+  'ct-form-120': { principales: [46, 51, 52, 56], otras: [169, 168, 49, 167, 165, 150, 152, 153, 14, 154, 61, 62] },
+  'ct-form-515': { principales: [10, 16, 40, 41], otras: [11, 13, 15, 17, 18, 19, 20, 21, 23, 30, 34, 36, 42, 49] },
+  'ct-form-516': { principales: [77, 83, 78, 84, 131], otras: null },
+  'ct-form-500': {
+    principales: [110, 111, 113, 96, 264, 74],
+    otras: [112, 265, 266, 73, 98, ...rango(12, 15), 17, ...rango(19, 22), ...rango(25, 39), 43, 45, 48, 50, 51, ...rango(53, 56), 58, 59, 61, ...rango(63, 71), 75, 76, ...rango(87, 90), 262, 263, 104, 117, 109, 121, ...rango(129, 133)]
+  },
+  'ct-form-501': { principales: [15, 16, 17, 18, 31], otras: [10, 11, 23, 32, 33, 34, 35, 74, 75] },
+  'ct-form-502': { principales: [10], otras: [] }
+}
+
+const filasDe = (id) => ESTRUCTURAS[id].rubros.flatMap((r) => r.filas.filter((f) => f.c).map((f) => ({ ...f, rubro: r })))
+
+/** casillas que se pueden cargar a mano: { casilla, rotulo, principal } */
+export const casillasCargables = (id) => {
+  const def = CARGABLES[id]
+  const rot = new Map()
+  filasDe(id).forEach((f) => f.c.forEach((c, i) => {
+    if (c == null) return
+    const varias = f.c.filter((x) => x != null).length > 1
+    rot.set(c, varias ? `${f.txt} · ${f.rubro.cols[i].t.toLowerCase()}` : f.txt)
+  }))
+  // 516: las columnas I y II de cada operación y los importes directos del rubro 4
+  const otras = (def.otras || [
+    ...filasDe(id).filter((f) => !f.total && f.c.length >= 3).flatMap((f) => f.c.slice(0, 2)), 122, 124, 126, 127
+  ]).filter((c) => !def.principales.includes(c))
+  return [...def.principales.map((c) => [c, true]), ...otras.map((c) => [c, false])]
+    .map(([casilla, principal]) => ({ casilla, principal, rotulo: rot.get(casilla) || '' }))
+}
+
+/** casillas del resultado, para verlo antes de bajar el archivo */
+export const RESUMEN = {
+  'ct-form-120': [['Impuesto determinado', 50], ['Saldo a pagar', 58], ['Saldo técnico a favor', 47], ['Saldo financiero a favor', 54]],
+  'ct-form-515': [['Renta neta imponible', 45], ['Saldo a pagar', 51], ['Saldo a favor', 44]],
+  'ct-form-516': [['Renta neta imponible', 129], ['Impuesto', 130], ['Saldo a pagar', 132]],
+  'ct-form-500': [['Renta neta imponible', 106], ['Impuesto determinado', 120], ['Saldo a pagar', 123], ['Saldo a favor', 115], ['Cuota de anticipo', 128]],
+  'ct-form-501': [['Base imponible', 21], ['Impuesto determinado', 22], ['Saldo a pagar', 25], ['Saldo a favor', 20], ['Cuota de anticipo', 30]],
+  'ct-form-502': [['Ingresos brutos', 10], ['Cuota trimestral', 15], ['Total del año', 19]]
+}
+
+/** período de los datos cargados: AAAA-MM en los mensuales, AAAA en los anuales */
+export const periodoDe = (id, ejercicio, mes) => (formularioDe(id).periodo === 'mensual' ? `${ejercicio}-${mes}` : String(ejercicio))
+
+/** lo cargado para un período, solo con las casillas permitidas */
+const manualDe = (id, manual, periodo) => {
+  const datos = manual?.[periodo]
+  const out = {}
+  if (!datos) return out
+  casillasCargables(id).forEach(({ casilla }) => {
+    const v = datos[casilla]
+    if (v !== undefined && v !== null && v !== '') out[casilla] = n0(v)
+  })
+  return out
+}
+
 /* ── sumas de comprobantes ──────────────────────────────────── */
 
 const vacio = () => ({ base10: 0, iva10: 0, base5: 0, iva5: 0, ex: 0, g10: 0, g5: 0, n: 0 })
 
-/** totales de comprobantes fiscales de los tipos `tipos` con fecha en [desde, hasta] (AAAA-MM-DD) */
-const sumar = (docs, tipos, desde, hasta) => {
+/** totales de los comprobantes fiscales de los tipos `tipos` que cumplen `cond` */
+const sumar = (docs, tipos, cond) => {
   const s = vacio()
   docs.forEach((d) => {
-    if (!tipos.includes(d.tipo) || d.anulado) return
-    const f = String(d.fecha || '')
-    if (f < desde || f > hasta) return
+    if (!tipos.includes(d.tipo) || d.anulado || (cond && !cond(d))) return
     const x = totalesDe(d)
     s.base10 += x.base10; s.iva10 += x.iva10
     s.base5 += x.base5; s.iva5 += x.iva5
@@ -545,80 +642,157 @@ const sumar = (docs, tipos, desde, hasta) => {
 
 const VENTAS = ['venta', 'nd-venta']
 const COMPRAS = ['compra', 'nd-compra']
-const anio = (y) => [`${y}-01-01`, `${y}-12-31`]
-const finDeMes = (y, m) => `${y}-${String(m).padStart(2, '0')}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`
-const inicioDeMes = (y, m) => `${y}-${String(m).padStart(2, '0')}-01`
+const delAnio = (docs, y) => docs.filter((d) => String(d.fecha || '').startsWith(`${y}-`))
 
-/** importe del año sin IVA si el contribuyente lo liquida; con IVA si no (para él es costo) */
+/** importe sin IVA si el contribuyente lo liquida; con IVA si no (para él es costo) */
 const neto = (s, conIva) => (conIva ? s.base10 + s.base5 + s.ex : s.g10 + s.g5 + s.ex)
+
+/** ventas menos notas de crédito emitidas; compras menos notas de crédito recibidas */
+const ingresos = (docs, conIva, cond) => neto(sumar(docs, VENTAS, cond), conIva) - neto(sumar(docs, ['nc-venta'], cond), conIva)
+const egresos = (docs, conIva, cond) => neto(sumar(docs, COMPRAS, cond), conIva) - neto(sumar(docs, ['nc-compra'], cond), conIva)
 
 const sumaC = (v, nums) => nums.reduce((t, k) => t + n0(v[k]), 0)
 
+/* Los importados de Marangatu traen a qué impuesto se imputan; los cargados a mano cuentan para todos. */
+const esVenta = (d) => TIPOS[d.tipo]?.lado === 'venta'
+const imputaIva = (d) => esVenta(d) || d.imputa?.iva !== false
+const imputaIre = (d) => {
+  const i = d.imputa
+  if (!i) return true
+  if (esVenta(d)) return !(i.irp === true && i.ire === false)
+  return i.ire !== false && !i.ninguno
+}
+const imputaIrp = (d) => !d.imputa || (Boolean(d.imputa.irp) && !d.imputa.ninguno)
+
+/** retenciones de renta sufridas en el año; las de quien tiene IRE e IRP van al IRE */
+const retencionesRenta = (docs, y, impuestos, irp) => {
+  if (irp && (impuestos || []).some((i) => i.startsWith('ire'))) return 0
+  return delAnio(docs, y)
+    .filter((d) => d.tipo === 'ret-recibida' && !d.anulado)
+    .reduce((t, d) => t + n0(d.montoRenta), 0)
+}
+
 /* ── 120 IVA ────────────────────────────────────────────────── */
 
-/** casillas del 120 de un mes, sin arrastre de saldos */
-const iva120Mes = (docs, y, m) => {
-  const desde = inicioDeMes(y, m)
-  const hasta = finDeMes(y, m)
-  const v = sumar(docs, VENTAS, desde, hasta)
-  const ncRec = sumar(docs, ['nc-compra'], desde, hasta)
-  const c = sumar(docs, COMPRAS, desde, hasta)
-  const ncEmi = sumar(docs, ['nc-venta'], desde, hasta)
-  const ret = docs.filter((d) => d.tipo === 'ret-recibida' && !d.anulado && String(d.fecha || '') >= desde && String(d.fecha || '') <= hasta)
-    .reduce((t, d) => t + n0(d.monto), 0)
+const sumarMeses = (k, n) => {
+  const [y, m] = k.split('-').map(Number)
+  const t = y * 12 + (m - 1) + n
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`
+}
+
+/** casillas del 120 de un mes, sin rubro 2 ni saldos */
+const iva120Mes = (docs, man) => {
+  const gasto = (id) => (d) => imputaIva(d) && d.gasto === id
+  // el «discriminado» toma el crédito según la tasa de cada importe: es crédito directo
+  const directo = (d) => imputaIva(d) && !['indistinto', 'exonerado'].includes(d.gasto)
+  const v = sumar(docs, VENTAS)
+  const ncRec = sumar(docs, ['nc-compra'], imputaIva)
+  const ncEmi = sumar(docs, ['nc-venta'])
+  const c = sumar(docs, COMPRAS, directo)
+  const ci = sumar(docs, COMPRAS, gasto('indistinto'))
+  const ce = sumar(docs, COMPRAS, gasto('exonerado'))
   const x = {
-    10: v.base10, 22: v.iva10, 151: v.base5, 157: v.iva5, 12: v.ex,
+    10: v.base10, 22: v.iva10,
     // notas de crédito recibidas: devoluciones realizadas y descuentos obtenidos (reintegran débito)
-    15: ncRec.base10, 23: ncRec.iva10, 155: ncRec.base5, 159: ncRec.iva5, 17: ncRec.ex,
-    // compras, todas atribuidas directamente a operaciones gravadas
+    15: ncRec.base10, 23: ncRec.iva10, 17: ncRec.ex,
     32: c.base5, 35: c.base10, 38: c.iva5 + c.iva10,
+    33: ci.base5, 36: ci.base10, 39: ci.iva5 + ci.iva10,
     // notas de crédito emitidas: ajustes y descuentos otorgados por ventas ya declaradas
     34: ncEmi.base5, 37: ncEmi.base10, 42: ncEmi.iva5 + ncEmi.iva10,
-    52: ret
+    52: docs.filter((d) => d.tipo === 'ret-recibida' && !d.anulado).reduce((t, d) => t + n0(d.monto), 0),
+    59: ce.base10, 65: ce.iva10, 60: ce.base5, 66: ce.iva5, 62: ce.ex,
+    63: ncEmi.ex,
+    ...man
   }
+  // productos agrícolas al 5% y exportaciones: salen de lo que ya sumó el comprobante
+  x[156] = Math.round(n0(x[150]) * 0.05)
+  x[151] = Math.max(v.base5 - n0(x[150]), 0)
+  x[157] = Math.max(v.iva5 - x[156], 0)
+  x[158] = Math.round(n0(x[154]) * 0.05)
+  x[155] = Math.max(ncRec.base5 - n0(x[154]), 0)
+  x[159] = Math.max(ncRec.iva5 - x[158], 0)
+  x[12] = Math.max(v.ex - sumaC(x, [152, 153, 14]), 0)
   x[18] = sumaC(x, [10, 150, 151, 12, 152, 153, 14, 15, 154, 155, 17])
   x[21] = sumaC(x, [156, 157, 158, 159])
   x[24] = sumaC(x, [22, 23])
-  x[43] = sumaC(x, [38, 164, 165, 42])
   x[44] = x[21] + x[24]
-  x[45] = x[43]
   return x
 }
 
-function form120({ docs, ejercicio, mes, saldoInicialIva }) {
-  const mesN = Number(mes)
-  let tecnico = n0(saldoInicialIva) // saldo técnico de diciembre del año anterior
+/**
+ * Meses del 120 hasta `hasta` (AAAA-MM), con los saldos arrastrados de un mes a otro
+ * desde el primer mes con movimientos. Un saldo anterior cargado a mano reemplaza al arrastre.
+ */
+const cadena120 = (docs, hasta, manual) => {
+  const porMes = new Map()
+  docs.forEach((d) => {
+    if (!TIPOS_FISCALES.includes(d.tipo) && d.tipo !== 'ret-recibida') return
+    const k = String(d.fecha || '').slice(0, 7)
+    if (!/^\d{4}-\d{2}$/.test(k)) return
+    if (!porMes.has(k)) porMes.set(k, [])
+    porMes.get(k).push(d)
+  })
+  const min = sumarMeses(hasta, -120)
+  const claves = [...porMes.keys(), ...Object.keys(manual || {})].filter((k) => k >= min && k <= hasta)
+  const primero = claves.length ? claves.reduce((a, b) => (a < b ? a : b)) : hasta
+  const meses = new Map()
+  let tecnico = 0
   let financiero = 0
-  let x
-  for (let m = 1; m <= mesN; m++) {
-    x = iva120Mes(docs, ejercicio, m)
-    x[46] = tecnico
+  for (let k = primero; k <= hasta; k = sumarMeses(k, 1)) {
+    const man = manualDe('ct-form-120', manual, k)
+    const x = iva120Mes(porMes.get(k) || [], man)
+    meses.set(k, x)
+    // rubro 2: los seis meses hasta el que se declara
+    const seis = rango(-5, 0).map((n) => meses.get(sumarMeses(k, n))).filter(Boolean)
+    const acum = (cs) => seis.reduce((t, m) => t + sumaC(m, cs), 0)
+    x[160] = acum([10, 151, 15, 155])
+    x[161] = acum([150, 154])
+    x[26] = acum([12, 17])
+    x[27] = x[160] + x[161] + x[26]
+    x[162] = acum([152])
+    x[163] = acum([153])
+    x[29] = acum([14])
+    x[30] = x[162] + x[163] + x[29]
+    x[31] = x[27] + x[30]
+    // rubro 3: prorrata del crédito indistinto (con exportaciones la 165 sale de la hoja de cálculo)
+    x[164] = n0(x[165]) || !x[27] ? 0 : Math.round((x[39] * (x[160] + x[161])) / x[27])
+    x[43] = sumaC(x, [38, 164, 165, 42])
+    // rubro 4
+    x[45] = x[43]
+    x[46] = man[46] ?? tecnico
     x[166] = Math.max(x[45] + x[46] - x[44], 0)
-    x[167] = 0
+    x[167] = Math.min(n0(x[167]), x[166])
     x[47] = x[166] - x[167]
     x[48] = Math.max(x[44] - x[45] - x[46], 0)
-    x[50] = x[48]
+    x[49] = Math.min(n0(x[49]), x[48])
+    x[50] = Math.max(x[48] - x[49] - n0(x[168]), 0)
+    // rubro 5
     x[55] = x[50]
-    x[51] = financiero
-    x[53] = x[51] + x[52]
-    x[57] = x[55]
+    x[51] = man[51] ?? financiero
+    x[53] = sumaC(x, [51, 52, 169])
+    x[57] = x[55] + n0(x[56])
     x[54] = Math.max(x[53] - x[57], 0)
     x[58] = Math.max(x[57] - x[53], 0)
+    // rubro 6
+    x[64] = x[65] + x[66] + Math.max(x[39] - x[164] - n0(x[165]), 0)
+    x[170] = x[167]
     tecnico = x[47]
     financiero = x[54]
   }
-  // rubro 2: los seis meses hasta el que se declara
-  let y0 = ejercicio
-  let m0 = mesN - 5
-  if (m0 < 1) { m0 += 12; y0 -= 1 }
-  const v6 = sumar(docs, VENTAS, inicioDeMes(y0, m0), finDeMes(ejercicio, mesN))
-  x[160] = v6.base10 + v6.base5
-  x[26] = v6.ex
-  x[27] = x[160] + x[26]
-  x[30] = 0
-  x[31] = x[27] + x[30]
-  // en blanco lo que Quadra no distingue (exportaciones, productos agrícolas, prorrata…)
-  return x
+  return meses
+}
+
+const form120 = ({ docs, ejercicio, mes, manual }) => {
+  const k = `${ejercicio}-${mes}`
+  return cadena120(docs, k, manual).get(k)
+}
+
+/** IVA que no fue crédito en el año (casilla 64 de los doce 120): es costo o gasto en la renta */
+const ivaCosto = (docs, y, conIva, manual120) => {
+  if (!conIva) return 0
+  return [...cadena120(docs, `${y}-12`, manual120)]
+    .filter(([k]) => k.startsWith(`${y}-`))
+    .reduce((t, [, x]) => t + x[64], 0)
 }
 
 /* ── 515 IRP servicios personales ───────────────────────────── */
@@ -628,28 +802,57 @@ export const TRAMOS_IRP = [
   { casilla: 47, hasta: 150000000, tasa: 0.09 },
   { casilla: 48, hasta: Infinity, tasa: 0.10 }
 ]
+const TOPE_DONACIONES = 0.05
+const TOPE_PERDIDA = 0.2
 
-function form515({ docs, ejercicio, conIva }) {
-  const [d, h] = anio(ejercicio)
-  const ing = neto(sumar(docs, VENTAS, d, h), conIva) - neto(sumar(docs, ['nc-venta'], d, h), conIva)
-  const egr = neto(sumar(docs, COMPRAS, d, h), conIva) - neto(sumar(docs, ['nc-compra'], d, h), conIva)
-  const x = { 12: Math.max(ing, 0), 15: Math.max(egr, 0) }
-  x[14] = x[12]
-  x[22] = sumaC(x, [15, 16, 17, 18, 19, 20, 21])
-  x[24] = x[22]
+/** destino del egreso en el IRP-RSP (compras) y su casilla del 515 */
+export const EGRESOS_IRP = [
+  { id: 'actividad', label: 'De la actividad', casilla: 15 },
+  { id: 'personal', label: 'Personal o familiar, en el país', casilla: 16 },
+  { id: 'exterior', label: 'Salud o educación en el exterior', casilla: 17 },
+  { id: 'autovehiculo', label: 'Autovehículo (cada 3 años)', casilla: 18 },
+  { id: 'donacion', label: 'Cuotas, diezmos y donaciones', casilla: 21 },
+  { id: 'vivienda', label: 'Vivienda al contado (cada 5 años)', casilla: 23 }
+]
+
+function form515({ docs, ejercicio, conIva, impuestos, manual }) {
+  const man = manualDe('ct-form-515', manual, String(ejercicio))
+  const del = delAnio(docs, ejercicio)
+  const x = { 12: Math.max(ingresos(del, conIva, imputaIrp), 0) }
+  EGRESOS_IRP.forEach(({ id, casilla }) => {
+    x[casilla] = Math.max(egresos(del, conIva, (d) => imputaIrp(d) && (d.egresoIrp || 'actividad') === id), 0)
+  })
+  // lo que se carga a mano en 16 y 18 ya está entre las compras: sale de las de la actividad
+  ;[16, 18].forEach((k) => { if (man[k] !== undefined) x[15] = Math.max(x[15] + x[k] - man[k], 0) })
+  x[41] = retencionesRenta(docs, ejercicio, impuestos, true)
+  Object.assign(x, man)
+  x[14] = n0(x[12]) + n0(x[13])
+  x[21] = Math.min(n0(x[21]), Math.round(x[14] * TOPE_DONACIONES))
+  x[22] = sumaC(x, rango(15, 21))
+  x[24] = x[22] + n0(x[23])
   x[25] = x[14]
   x[26] = Math.min(x[22], x[25])
   x[27] = x[25] - x[26]
-  x[28] = 0
+  x[28] = Math.min(n0(x[23]), x[27])
   x[29] = x[27] - x[28]
-  x[45] = x[29]
+  // vivienda al contado que superó la renta: se arrastra solo lo cubierto con préstamos o remanentes
+  const exceso = n0(x[23]) - x[28]
+  x[30] = exceso > 0 ? n0(x[30]) : 0
+  x[32] = Math.min(exceso, x[30])
+  x[31] = exceso - x[32]
+  x[33] = x[32]
+  x[35] = x[33] + n0(x[34])
+  x[37] = Math.max(x[35] - n0(x[36]), 0)
+  x[38] = Math.min(Math.max(n0(x[34]) - n0(x[36]), 0), Math.round(x[29] * TOPE_PERDIDA))
+  x[39] = x[37] - x[38]
+  x[45] = x[29] - x[38]
   let desde = 0
   TRAMOS_IRP.forEach((t) => {
     const base = Math.max(Math.min(x[45], t.hasta) - desde, 0)
     x[t.casilla] = Math.round(base * t.tasa)
     desde = t.hasta
   })
-  x[43] = 0
+  x[43] = sumaC(x, [40, 41, 42])
   x[50] = sumaC(x, [46, 47, 48, 49])
   x[44] = Math.max(x[43] - x[50], 0)
   x[51] = Math.max(x[50] - x[43], 0)
@@ -658,140 +861,222 @@ function form515({ docs, ejercicio, conIva }) {
 
 /* ── 516 IRP rentas y ganancias del capital ─────────────────── */
 
-function form516({ docs, ejercicio, conIva }) {
-  const [d, h] = anio(ejercicio)
-  const venta = Math.max(neto(sumar(docs, VENTAS, d, h), conIva) - neto(sumar(docs, ['nc-venta'], d, h), conIva), 0)
-  const compra = Math.max(neto(sumar(docs, COMPRAS, d, h), conIva) - neto(sumar(docs, ['nc-compra'], d, h), conIva), 0)
-  const x = {}
-  // enajenaciones registradas en Quadra: bienes muebles por renta neta real
-  if (venta || compra) {
-    const [c1, c2, c3, c4, c5] = venta > compra ? [11, 25, 39, 51, 63] : [12, 26, 40, 52, 64]
-    x[c1] = venta
-    x[c2] = compra
-    x[c3] = Math.max(venta - compra, 0)
-    x[c4] = Math.round(venta * 0.3)
-    x[c5] = Math.min(x[c3], x[c4])
+// la venta de bienes muebles solo tributa cuando las del año superan este importe
+const MINIMO_MUEBLES = 20000000
+
+function form516({ docs, ejercicio, conIva, manual }) {
+  const x = manualDe('ct-form-516', manual, String(ejercicio))
+  const [r1, r2, r3] = ESTRUCTURAS['ct-form-516'].rubros.map((r) => r.filas.filter((f) => !f.total).map((f) => f.c))
+  const operaciones = [...r1, ...r2, ...r3].flatMap((c) => c.slice(0, 2))
+  // sin operaciones cargadas a mano, lo registrado en Quadra se toma como venta de bienes muebles
+  if (!operaciones.some((c) => x[c] !== undefined)) {
+    const del = delAnio(docs, ejercicio)
+    const venta = Math.max(ingresos(del, conIva, imputaIrp), 0)
+    const costo = Math.max(egresos(del, conIva, imputaIrp), 0)
+    if (venta > MINIMO_MUEBLES) {
+      const real = venta - costo
+      const fila = real <= 0 ? r1[2] : Math.round(venta * 0.3) < real ? r1[0] : r1[1]
+      x[fila[0]] = venta
+      x[fila[1]] = costo
+    }
   }
-  x[76] = sumaC(x, [62, 63, 64, 67, 68, 69, 70, 71, 72, 73, 74, 75, 145, 146, 147])
-  x[107] = 0
-  x[120] = 0
-  x[128] = 0
+  const hay = ([a, b]) => x[a] !== undefined || x[b] !== undefined
+  const renta = (filas, presunta) => filas.filter(hay).forEach(([a, b, c, d, e]) => {
+    x[c] = Math.max(n0(x[a]) - n0(x[b]), 0)
+    x[d] = Math.round(n0(x[a]) * presunta)
+    x[e] = Math.min(x[c], x[d])
+  })
+  renta(r1, 0.3)
+  renta(r2, 0.5)
+  r3.filter(hay).forEach(([a, b, c]) => { x[c] = Math.max(n0(x[a]) - n0(x[b]), 0) })
+  x[76] = sumaC(x, r1.map((c) => c[4]))
+  x[107] = sumaC(x, r2.map((c) => c[4]))
+  x[120] = sumaC(x, r3.map((c) => c[2]))
+  x[128] = sumaC(x, [122, 124, 126, 127])
   x[129] = x[76] + x[107] + x[120] + x[128]
   x[130] = Math.round(x[129] * 0.08)
-  x[132] = x[130]
+  x[132] = x[130] + n0(x[131])
   return x
+}
+
+/* ── anticipos del IRE (500 y 501) ──────────────────────────── */
+
+const MINIMO_ANTICIPO = 10000000
+
+/**
+ * Anticipo del ejercicio siguiente: promedio del impuesto de los tres últimos
+ * ejercicios (o el actual, si no hay tres) menos retenciones y percepciones,
+ * solo cuando supera ₲ 10.000.000 (art. 83 del Anexo al Decreto 3182/2019).
+ */
+const anticipo = (x, c) => {
+  const tres = x[c.anterior] !== undefined && x[c.trasanterior] !== undefined
+  x[c.promedio] = tres ? Math.round((x[c.actual] + x[c.anterior] + x[c.trasanterior]) / 3) : x[c.actual]
+  x[c.total] = x[c.promedio] > x[c.retenciones] && x[c.promedio] > MINIMO_ANTICIPO ? x[c.promedio] - x[c.retenciones] : 0
+  x[c.favor] = Math.min(x[c.saldoFavor], x[c.total])
+  x[c.cuota] = Math.round((x[c.total] - x[c.favor]) * 0.25)
 }
 
 /* ── 500 IRE General ────────────────────────────────────────── */
 
 const saldo = (tot, cod) => tot.get(cod) || 0
 
-function form500({ docs, ejercicio }) {
+/** rubros 1 a 8 hasta el impuesto determinado (casilla 120) */
+const base500 = (docs, ejercicio, manual) => {
+  const x = manualDe('ct-form-500', manual, String(ejercicio))
   const { mayor } = saldosAl(docs, ejercicio)
   const tot = saldosJerarquicos(mayor)
-  const x = {}
-  // ingresos (cuentas 4, saldo acreedor positivo)
-  x[10] = saldo(tot, '4.1.01.01') + saldo(tot, '4.1.01.02') + saldo(tot, '4.1.01.03')
+  // ingresos (cuentas 4, saldo acreedor positivo); lo reclasificado a mano sale de su rubro
+  const ventasBienes = saldo(tot, '4.1.01.01') + saldo(tot, '4.1.01.02') + saldo(tot, '4.1.01.03')
+  x[10] = ventasBienes - sumaC(x, rango(12, 15))
   x[11] = saldo(tot, '4.1.01.04')
   x[16] = saldo(tot, '4.2.01.01')
   x[23] = saldo(tot, '4.2.01.02')
-  const devVentas = -saldo(tot, '4.1.01.05')
-  x[18] = saldo(tot, '4') + devVentas - x[10] - x[11] - x[16] - x[23]
-  x[77] = sumaC(x, [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
-  x[24] = devVentas
+  x[24] = -saldo(tot, '4.1.01.05')
+  x[18] = saldo(tot, '4') + x[24] - ventasBienes - x[11] - x[16] - x[23] - sumaC(x, [17, 19, 20, 21, 22])
+  x[77] = sumaC(x, rango(10, 23))
   x[78] = x[77] - x[24]
-  x[79] = x[78] - sumaC(x, [25, 26, 27, 28, 29, 30, 31])
+  x[79] = x[78] - sumaC(x, rango(25, 31))
   // costos
   x[80] = saldo(tot, '5.1')
-  x[81] = x[80] - sumaC(x, [32, 33, 34, 35, 36, 37, 38, 39])
+  x[81] = x[80] - sumaC(x, rango(32, 39))
   x[82] = x[79] - x[81]
-  // gastos
+  // gastos; los intereses y regalías a vinculados (75) van aparte del total
   x[40] = saldo(tot, '5.3.01.01')
   x[41] = saldo(tot, '5.3.01.03')
   x[42] = saldo(tot, '5.3.01.02')
   x[44] = saldo(tot, '5.3.01.04')
   x[46] = saldo(tot, '5.3.01.05')
   x[47] = saldo(tot, '5.2')
-  x[49] = saldo(tot, '5.4.01.01')
+  x[49] = Math.max(saldo(tot, '5.4.01.01') - n0(x[75]), 0)
   x[52] = saldo(tot, '5.3.01.11')
   x[57] = saldo(tot, '5.4.01.03')
   x[62] = saldo(tot, '5.5')
-  const gastos = saldo(tot, '5') - x[80]
-  x[60] = gastos - sumaC(x, [40, 41, 42, 44, 46, 47, 49, 52, 57, 62])
-  x[83] = gastos
+  x[83] = saldo(tot, '5') - x[80] - n0(x[75])
+  x[60] = x[83] - sumaC(x, [...rango(40, 59), ...rango(61, 65)])
   x[72] = x[62]
-  x[84] = x[83] - sumaC(x, [66, 67, 68, 69, 70, 71, 72, 73, 74])
+  x[84] = x[83] - sumaC(x, [...rango(66, 74), 264])
   x[85] = x[82] - x[84]
-  x[86] = x[85]
+  x[76] = Math.min(n0(x[76]), n0(x[75]), Math.max(Math.round(x[85] * 0.3), 0))
+  x[86] = x[85] - x[76]
   // resultado
-  const contable = saldo(tot, '4') - saldo(tot, '5')
+  const contable = sumaC(x, [78, 87, 89]) - sumaC(x, [75, 80, 83, 88, 90])
   if (contable < 0) x[91] = -contable; else x[93] = contable
-  if (x[86] < 0) x[92] = -x[86]; else x[94] = x[86]
+  const fiscal = sumaC(x, [79, 262, 263]) - sumaC(x, [76, 81, 84])
+  if (fiscal < 0) x[92] = -fiscal; else x[94] = fiscal
   x[102] = n0(x[94])
   x[95] = n0(x[92])
-  x[97] = x[95]
-  x[99] = x[97]
-  x[100] = Math.min(x[99], Math.round(x[102] * 0.2))
+  x[97] = x[95] + n0(x[96])
+  x[99] = Math.max(x[97] - n0(x[98]), 0)
+  x[100] = Math.min(x[99], Math.round(x[102] * TOPE_PERDIDA))
   x[101] = x[99] - x[100]
   x[103] = Math.max(x[102] - x[100], 0)
   x[105] = x[103]
-  x[106] = x[105]
-  x[116] = Math.round((x[106] + n0(x[108])) * 0.1)
-  x[118] = x[116]
-  x[120] = x[118]
-  x[114] = 0
-  x[122] = x[120]
+  x[106] = Math.max(x[105] - n0(x[104]), 0)
+  x[107] = n0(x[29])
+  x[108] = Math.round(x[107] * 0.3)
+  x[116] = Math.round((x[106] + x[108]) * 0.1)
+  x[118] = x[116] + n0(x[117])
+  x[120] = Math.max(x[118] - n0(x[109]), 0)
+  return x
+}
+
+const hayVentas = (docs, y) => delAnio(docs, y).some((d) => VENTAS.includes(d.tipo) && !d.anulado)
+
+const VISIBLES_500 = new Set([77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 103, 105, 106, 116, 118, 120, 122, 123, 124, 126, 128, 265, 266, 267])
+
+function form500({ docs, ejercicio, impuestos, manual }) {
+  const x = base500(docs, ejercicio, manual)
+  if (x[111] === undefined) x[111] = retencionesRenta(docs, ejercicio, impuestos, false)
+  x[114] = sumaC(x, rango(110, 113))
+  x[122] = x[120] + n0(x[121])
   x[115] = Math.max(x[114] - x[122], 0)
   x[123] = Math.max(x[122] - x[114], 0)
   x[124] = x[120]
-  x[125] = 0
-  x[126] = Math.max(x[124] - x[125], 0)
-  x[127] = Math.min(x[115], x[126])
-  x[128] = Math.round((x[126] - x[127]) * 0.25)
+  x[125] = sumaC(x, [111, 112])
+  ;[[265, 1], [266, 2]].forEach(([c, n]) => {
+    if (x[c] === undefined && hayVentas(docs, ejercicio - n)) x[c] = base500(docs, ejercicio - n, manual)[120]
+  })
+  anticipo(x, { actual: 124, anterior: 265, trasanterior: 266, promedio: 267, retenciones: 125, total: 126, favor: 127, saldoFavor: 115, cuota: 128 })
   // no se informan en cero los incisos sin dato
-  Object.keys(x).forEach((k) => { if (x[k] === 0 && ![77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 103, 105, 106, 116, 118, 120, 122, 123, 124, 126, 128].includes(Number(k))) delete x[k] })
+  Object.keys(x).forEach((k) => { if (x[k] === 0 && !VISIBLES_500.has(Number(k))) delete x[k] })
   return x
 }
 
 /* ── 501 IRE Simple ─────────────────────────────────────────── */
 
-const impuesto501 = (docs, y, conIva) => {
-  const [d, h] = anio(y)
-  const v = sumar(docs, VENTAS, d, h)
-  const ing = Math.max(neto(v, conIva) - neto(sumar(docs, ['nc-venta'], d, h), conIva), 0)
-  const egr = Math.max(neto(sumar(docs, COMPRAS, d, h), conIva) - neto(sumar(docs, ['nc-compra'], d, h), conIva), 0)
-  const x = { 10: ing, 11: egr }
+/** rubros 1, 2 y 5 y el impuesto determinado (casilla 22) */
+const base501 = (docs, y, conIva, manual, manual120) => {
+  const del = delAnio(docs, y)
+  const x = { 10: Math.max(ingresos(del, conIva, imputaIre), 0), ...manualDe('ct-form-501', manual, String(y)) }
+  const egr = Math.max(egresos(del, conIva, imputaIre) + ivaCosto(docs, y, conIva, manual120), 0)
+  // la parte de los egresos indistintos que toca a lo no gravado sale de los deducibles
+  const indistintos = Math.max(egresos(del, conIva, (d) => imputaIre(d) && d.gasto === 'indistinto'), 0)
+  const todo = n0(x[10]) + n0(x[31])
+  if (x[33] === undefined) x[33] = todo ? Math.round((indistintos * n0(x[31])) / todo) : 0
+  if (x[11] === undefined) x[11] = Math.max(egr - n0(x[32]) - x[33], 0)
   x[12] = Math.max(x[10] - x[11], 0)
   x[13] = x[10]
   x[14] = Math.round(x[13] * 0.3)
   x[21] = Math.min(x[12], x[14])
   x[22] = Math.round(x[21] * 0.1)
-  return { x, conDatos: v.n > 0 }
+  return x
 }
 
-function form501({ docs, ejercicio, conIva }) {
-  const { x } = impuesto501(docs, ejercicio, conIva)
-  x[19] = 0
-  x[24] = x[22]
+function form501({ docs, ejercicio, conIva, impuestos, manual, manual120 }) {
+  const x = base501(docs, ejercicio, conIva, manual, manual120)
+  if (x[16] === undefined) x[16] = retencionesRenta(docs, ejercicio, impuestos, false)
+  x[19] = sumaC(x, rango(15, 18))
+  x[24] = x[22] + n0(x[23])
   x[20] = Math.max(x[19] - x[24], 0)
   x[25] = Math.max(x[24] - x[19], 0)
   x[26] = x[22]
-  const a1 = impuesto501(docs, ejercicio - 1, conIva)
-  const a2 = impuesto501(docs, ejercicio - 2, conIva)
-  if (a1.conDatos) x[74] = a1.x[22]
-  if (a2.conDatos) x[75] = a2.x[22]
-  x[76] = a1.conDatos && a2.conDatos ? Math.round((x[22] + x[74] + x[75]) / 3) : x[22]
-  x[27] = 0
-  x[28] = Math.max(x[76] - x[27], 0)
-  x[29] = Math.min(x[20], x[28])
-  x[30] = Math.round((x[28] - x[29]) * 0.25)
+  ;[[74, 1], [75, 2]].forEach(([c, n]) => {
+    if (x[c] === undefined && hayVentas(docs, ejercicio - n)) x[c] = base501(docs, ejercicio - n, conIva, manual, manual120)[22]
+  })
+  x[27] = sumaC(x, [16, 17])
+  anticipo(x, { actual: 26, anterior: 74, trasanterior: 75, promedio: 76, retenciones: 27, total: 28, favor: 29, saldoFavor: 20, cuota: 30 })
   return x
 }
+
+/* ── 502 IRE RESIMPLE ───────────────────────────────────────── */
+
+const TOPE_RESIMPLE = 80000000
+// cuota mensual según los ingresos del año (Ley 6380/2019, art. 27)
+const CUOTAS_RESIMPLE = [[20000000, 20000], [40000000, 40000], [60000000, 60000], [TOPE_RESIMPLE, 80000]]
+// día de vencimiento según la terminación del RUC, sin el dígito verificador
+const DIA_VENCIMIENTO = [7, 9, 11, 13, 15, 17, 19, 21, 23, 25]
+
+/** vencimiento del calendario perpetuo; si cae en fin de semana, el lunes siguiente (no contempla feriados) */
+const vencimiento = (ruc, y, m) => {
+  const digitos = String(ruc || '').replace(/\D/g, '')
+  if (!digitos) return ''
+  const d = new Date(y, m - 1, DIA_VENCIMIENTO[Number(digitos.slice(-1))])
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1)
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
+}
+
+function form502({ docs, ejercicio, ruc, manual }) {
+  // el RESIMPLE no liquida IVA: los ingresos brutos van con todo el importe del comprobante
+  const del = delAnio(docs, ejercicio)
+  const x = { 10: Math.max(ingresos(del, false, imputaIre), 0), ...manualDe('ct-form-502', manual, String(ejercicio)) }
+  const cuota = (CUOTAS_RESIMPLE.find(([tope]) => x[10] <= tope) || [])[1]
+  if (cuota) {
+    ;[3, 6, 9, 12].forEach((m, i) => {
+      x[11 + i] = vencimiento(ruc, ejercicio + 1, m)
+      x[15 + i] = cuota * 3
+    })
+    x[19] = cuota * 12
+  }
+  return x
+}
+
+/* ── puerta de entrada ──────────────────────────────────────── */
 
 /**
  * Casillas del formulario `id`: { [casilla]: importe }. Las que no surgen de
  * los datos no figuran (quedan en blanco).
- * datos: { docs, ejercicio, mes ('01'…'12', solo 120), conIva, saldoInicialIva }
+ * datos: { docs, ejercicio, mes ('01'…'12', solo 120), conIva, impuestos, ruc (sin DV),
+ *          manual: { [período]: { [casilla]: importe } }, manual120 (lo cargado en el 120) }
  */
 export const calcularFormulario = (id, datos) => {
   switch (id) {
@@ -800,8 +1085,48 @@ export const calcularFormulario = (id, datos) => {
     case 'ct-form-516': return form516(datos)
     case 'ct-form-500': return form500(datos)
     case 'ct-form-501': return form501(datos)
+    case 'ct-form-502': return form502(datos)
     default: return {}
   }
+}
+
+/** lo que conviene revisar antes de presentar */
+export const avisosFormulario = (id, x, { docs, ejercicio, mes, manual, impuestos }) => {
+  const out = []
+  const cargado = manual?.[periodoDe(id, ejercicio, mes)] || {}
+  const falta = (c) => cargado[c] === undefined || cargado[c] === ''
+  const nada = Object.values(cargado).every((v) => v === '' || v == null)
+  if (id === 'ct-form-120') {
+    const primero = docs.filter((d) => TIPOS_FISCALES.includes(d.tipo) && d.fecha).map((d) => d.fecha.slice(0, 7)).sort()[0]
+    if (primero && `${ejercicio}-${mes}` <= primero && falta(46) && falta(51)) out.push('Es el primer mes cargado en Quadra: si el mes anterior dejó saldo a favor, cargalo en las casillas 46 y 51.')
+    if (x[39] > 0 && !x[27]) out.push('Hay crédito indistinto, pero ninguna venta en los últimos seis meses para prorratearlo.')
+    if (x[30] > 0 && !n0(x[165])) out.push('Hay exportaciones: el Anexo del Exportador y la casilla 165 se completan en Marangatu.')
+  }
+  if (id === 'ct-form-500') {
+    if (falta(110)) out.push('Sin saldo a favor del ejercicio anterior (casilla 110): se toma 0.')
+    if (falta(113)) out.push('Sin anticipos pagados (casilla 113): se toma 0.')
+    if (falta(74) && falta(264)) out.push('Los gastos no deducibles no salen del Diario: cargalos en las casillas 74 y 264. El propio IRE ya se suma.')
+    if (n0(x[18]) < 0 || n0(x[60]) < 0 || n0(x[10]) < 0) out.push('Hay un importe negativo en las casillas 10, 18 o 60: lo reclasificado a mano supera el saldo de las cuentas.')
+  }
+  if (id === 'ct-form-501') {
+    if (falta(15)) out.push('Sin saldo a favor del ejercicio anterior (casilla 15): se toma 0.')
+    if (falta(18)) out.push('Sin anticipos pagados (casilla 18): se toma 0.')
+  }
+  if (id === 'ct-form-502') {
+    if (x[10] > TOPE_RESIMPLE) out.push('Los ingresos superan ₲ 80.000.000: no corresponde el RESIMPLE y no se calculan cuotas.')
+    else if (x[11]) out.push('Los vencimientos contemplan los fines de semana, no los feriados.')
+  }
+  if (id === 'ct-form-515') {
+    if (!n0(x[16])) out.push('Todo figura como egreso de la actividad: marcá los personales en cada compra o cargá la casilla 16.')
+    if (falta(41) && (impuestos || []).some((i) => i.startsWith('ire'))) out.push('El cliente también tiene IRE: las retenciones de renta se descuentan ahí, salvo que cargues la casilla 41.')
+    out.push('Se toman todas las facturas del año. El IRP grava lo cobrado: revisá las de crédito pendientes.')
+  }
+  if (id === 'ct-form-516' && nada) {
+    out.push(x[129]
+      ? 'Lo registrado se tomó como una sola venta de bienes muebles. Si son alquileres, acciones o varias operaciones, cargalas en sus casillas.'
+      : 'Las ventas de bienes muebles no superan ₲ 20.000.000 o no dieron renta. Los alquileres, acciones y cuotas se cargan en sus casillas.')
+  }
+  return out
 }
 
 /** separa «APELLIDO1 APELLIDO2, NOMBRES» de una persona física; las empresas van enteras en Razón Social */

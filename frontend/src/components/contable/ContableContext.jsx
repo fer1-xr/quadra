@@ -16,6 +16,7 @@ export const resumenDe = (coleccion, x) => {
   if (!x) return ''
   if (coleccion === 'comprobante') return [TIPOS[x.tipo]?.label || x.tipo, x.numero, x.personaNombre].filter(Boolean).join(' · ')
   if (coleccion === 'cuenta') return `${x.codigo || ''} ${x.nombre || ''}`.trim()
+  if (coleccion === 'formulario') return `Datos del Formulario ${x.formulario || ''} · ${x.periodo || ''}`
   if (coleccion === 'activo') return x.descripcion || ''
   if (coleccion === 'timbrado') return `Timbrado ${x.numero || ''} · ${x.establecimiento || ''}-${x.punto || ''}`
   if (coleccion === 'persona') return `${x.nombre || ''} · RUC ${x.ruc || ''}`
@@ -114,6 +115,8 @@ export function ContableProvider({ contribuyente, onNavigate, children }) {
   const cuentas = usePorCliente('cuenta', 'quadra_ct_cuentas', clienteId, registrar, usuario, usuarioNombre)
   const activos = usePorCliente('activo', 'quadra_ct_activos', clienteId, registrar, usuario, usuarioNombre)
   const timbrados = usePorCliente('timbrado', 'quadra_ct_timbrados', clienteId, registrar, usuario, usuarioNombre)
+  // casillas de los formularios que Quadra no puede deducir, por formulario y período
+  const formularios = usePorCliente('formulario', 'quadra_ct_formularios', clienteId, registrar, usuario, usuarioNombre)
 
   const [personasTodas, setPersonas, statusPersonas] = useCloudCollection('persona', 'quadra_ct_personas')
   const personasRef = useRef(personasTodas)
@@ -168,6 +171,7 @@ export function ContableProvider({ contribuyente, onNavigate, children }) {
     cuentas,
     activos,
     timbrados,
+    formularios,
     personas,
     auditoria,
     plan,

@@ -181,6 +181,7 @@ export const CTA = {
   IVA_CF10: '1.1.04.01',
   IVA_CF5: '1.1.04.02',
   RET_IVA_RECIBIDAS: '1.1.04.03',
+  RET_RENTA_RECIBIDAS: '1.1.04.04',
   DEP_ACUMULADA: '1.2.03.08',
   PROVEEDORES: '2.1.01.01',
   IVA_DF10: '2.1.03.01',
@@ -205,7 +206,7 @@ export const TIPOS = {
   'nc-venta': { label: 'Nota de crédito por venta', corto: 'N. crédito', lado: 'venta', signo: -1, cuenta: CTA.DEV_VENTAS, emitido: true, asociado: true, timbradoTipo: 'nota-credito' },
   'recibo-cobro': { label: 'Recibo de cobro', corto: 'Recibo', lado: 'venta', emitido: true, timbradoTipo: 'recibo' },
   'recibo-pago': { label: 'Recibo de pago', corto: 'Recibo', lado: 'compra', emitido: false },
-  'ret-recibida': { label: 'Retención de IVA recibida', corto: 'Retención', lado: 'venta', emitido: false },
+  'ret-recibida': { label: 'Retención recibida', corto: 'Retención', lado: 'venta', emitido: false },
   'ret-emitida': { label: 'Retención de IVA emitida', corto: 'Retención', lado: 'compra', emitido: true, timbradoTipo: 'retencion' },
   asiento: { label: 'Asiento manual', corto: 'Asiento' },
   depreciacion: { label: 'Revalúo y depreciación', corto: 'Activo fijo' },
@@ -423,14 +424,20 @@ export const lineasDe = (doc) => {
 
   if (doc.anulado) return []
   const monto = n0(doc.monto)
-  if (!monto) return []
+  // retención de renta sufrida, en el mismo comprobante que la de IVA
+  const renta = doc.tipo === 'ret-recibida' ? n0(doc.montoRenta) : 0
+  if (!monto && !renta) return []
   switch (doc.tipo) {
     case 'recibo-cobro':
       return [linea(doc.cuentaPago || CTA.CAJA, monto, 0), linea(doc.cuenta || CTA.DEUDORES, 0, monto)]
     case 'recibo-pago':
       return [linea(doc.cuenta || CTA.PROVEEDORES, monto, 0), linea(doc.cuentaPago || CTA.CAJA, 0, monto)]
     case 'ret-recibida':
-      return [linea(CTA.RET_IVA_RECIBIDAS, monto, 0), linea(doc.cuenta || CTA.DEUDORES, 0, monto)]
+      return [
+        ...(monto ? [linea(CTA.RET_IVA_RECIBIDAS, monto, 0)] : []),
+        ...(renta ? [linea(CTA.RET_RENTA_RECIBIDAS, renta, 0)] : []),
+        linea(doc.cuenta || CTA.DEUDORES, 0, monto + renta)
+      ]
     case 'ret-emitida':
       return [linea(doc.cuenta || CTA.PROVEEDORES, monto, 0), linea(CTA.RET_IVA_A_INGRESAR, 0, monto)]
     default:
@@ -527,6 +534,9 @@ export const fechaRapida = (texto, anio, mesRef) => {
   return !Number.isNaN(dt.getTime()) && dt.toISOString().slice(0, 10) === iso ? iso : ''
 }
 
+/** lo que cancela un recibo o una retención (de IVA más la de renta) */
+export const montoCancelado = (d) => n0(d.monto) + n0(d.montoRenta)
+
 /** saldo pendiente con una persona (cuenta corriente de clientes o proveedores) */
 export const saldoPersona = (docs, ruc, lado) => {
   let saldo = 0
@@ -537,7 +547,7 @@ export const saldoPersona = (docs, ruc, lado) => {
       if (d.condicion !== 'credito') return
       saldo += t.signo * totalesDe(d).total
     } else if (['recibo-cobro', 'recibo-pago', 'ret-recibida', 'ret-emitida'].includes(d.tipo)) {
-      if (!d.anulado) saldo -= n0(d.monto)
+      if (!d.anulado) saldo -= montoCancelado(d)
     }
   })
   return saldo
@@ -587,7 +597,7 @@ export const facturasPendientes = (docs, ruc, lado, excluirId) => {
       return
     }
     if (!['recibo-cobro', 'recibo-pago', 'ret-recibida', 'ret-emitida'].includes(d.tipo) || TIPOS[d.tipo].lado !== lado) return
-    const monto = n0(d.monto)
+    const monto = montoCancelado(d)
     if (d.aplicaciones?.length) {
       let usado = 0
       d.aplicaciones.forEach((a) => {
