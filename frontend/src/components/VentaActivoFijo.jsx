@@ -1,9 +1,10 @@
 import React, { useState } from 'react'
 import PageHead from './PageHead'
-import { Home, Car, CheckCircle2, Info, Landmark, Receipt, RotateCcw, ExternalLink } from 'lucide-react'
+import { Home, Car, CheckCircle2, Info, Landmark, Receipt, RotateCcw, ExternalLink, FileDown, FileSpreadsheet } from 'lucide-react'
 import { MoneyInput, fmtGs } from './MathInputs'
 import GuardarEnNube from './GuardarEnNube'
 import { ventaDeBien } from '../services/ventaBienes'
+import { pdfVenta, excelVenta } from './ventaBienesExport'
 import '../styles/VentaActivoFijo.css'
 
 const INICIAL = {
@@ -205,6 +206,13 @@ const VentaActivoFijo = ({ restaurar = null }) => {
             </div>
           )}
           {!listo && <p className="afc-hint">Cargá el precio de venta para ver los montos.</p>}
+
+          {listo && (
+            <div className="afc-descargas">
+              <button type="button" className="btn btn-primary" onClick={() => pdfVenta(formData, r)}><FileDown size={15} strokeWidth={1.8} aria-hidden="true" /> Descargar PDF</button>
+              <button type="button" className="btn btn-secondary" onClick={() => excelVenta(formData, r)}><FileSpreadsheet size={15} strokeWidth={1.8} aria-hidden="true" /> Excel</button>
+            </div>
+          )}
 
           <div className="afc-acciones">
             {listo && (
