@@ -179,15 +179,18 @@ export const flujoEfectivo = (docs, plan, anio) => {
     .reduce((s, y) => (movs.get(y).apertura ?? s) + movs.get(y).mov, 0)
   const inicial = movs.get(Number(anio))?.apertura ?? previo
 
+  const detalle = []
   diario.filter((a) => String(a.fecha).startsWith(`${anio}-`) && !esApertura(a)).forEach((a) => {
     const cash = efectivo(a)
     if (!cash) return
     partidas(a, cash).forEach((p) => {
       const f = flujoDe(conf.get(p.cuenta) || { codigo: p.cuenta })
-      lineas[f in lineas ? f : 'otras'] += p.monto
+      const linea = f in lineas ? f : 'otras'
+      lineas[linea] += p.monto
+      detalle.push({ cuenta: p.cuenta, monto: p.monto, linea, docId: a.doc.id })
     })
   })
   const grupos = Object.fromEntries(GRUPOS_FLUJO.map((g) => [g.id, FLUJOS.filter((f) => f.grupo === g.id).reduce((s, f) => s + lineas[f.id], 0)]))
   const neto = Object.values(grupos).reduce((s, v) => s + v, 0)
-  return { lineas, grupos, neto, inicial, final: inicial + neto }
+  return { lineas, grupos, neto, inicial, final: inicial + neto, detalle }
 }

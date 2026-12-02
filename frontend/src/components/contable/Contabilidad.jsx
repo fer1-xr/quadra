@@ -19,7 +19,7 @@ import ResumenIRP from './ResumenIRP'
 import {
   InfRetenciones, InfIngresosEgresos, InfActivos, InfRecibos, InfTimbrados, InfNumeracion, InfUsuarios, InfAuditoria, InfRG55, InfRevision
 } from './InformesVarios'
-import { FlujoEfectivo, IndicesFinancieros, PuntoEquilibrio } from './InformesFinancieros'
+import { FlujoEfectivo, FlujoEfectivoNic7, IndicesFinancieros, PuntoEquilibrio } from './InformesFinancieros'
 import ImportarExportar from './ImportarExportar'
 import Formulario145 from './Formulario145'
 import { BalanceSumasSaldos, BalanceRG49, Anexo5Notas } from './Balances'
@@ -76,6 +76,7 @@ export const VISTAS_CONTABLES = {
   'ct-bal-5': { titulo: 'Balance 49/14 a 5 años', grupo: 'Informes · Balance General' },
   'ct-anexo5': { titulo: 'Anexo 5 · Notas a los estados contables', grupo: 'Informes · Balance General' },
   'ct-flujo-efectivo': { titulo: 'Estado de flujo de efectivo', grupo: 'Informes · Balance General' },
+  'ct-flujo-nic7': { titulo: 'Estado de flujos de efectivo NIC 7', grupo: 'Informes · Balance General' },
   'ct-fin-rentabilidad': { titulo: 'Índices de rentabilidad', grupo: 'Informes · Financieros' },
   'ct-fin-liquidez': { titulo: 'Liquidez y endeudamiento', grupo: 'Informes · Financieros' },
   'ct-fin-actividad': { titulo: 'Actividad y ciclo de efectivo', grupo: 'Informes · Financieros' },
@@ -145,6 +146,7 @@ function Vista({ vista }) {
     case 'ct-bal-5': return <BalanceRG49 key={vista} multi />
     case 'ct-anexo5': return <Anexo5Notas />
     case 'ct-flujo-efectivo': return <FlujoEfectivo />
+    case 'ct-flujo-nic7': return <FlujoEfectivoNic7 />
     case 'ct-fin-rentabilidad':
     case 'ct-fin-liquidez':
     case 'ct-fin-actividad':
