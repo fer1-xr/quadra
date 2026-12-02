@@ -306,3 +306,29 @@
   .q-app .q-content .am-buscar .q-input { width: 100%; }
 }
 .am-busca__lista li.am-busca__nota { display: block; color: var(--q-ink-3); cursor: default; }
+
+/* ── asientos automáticos: cierre/reapertura y valuación de monedas ── */
+.aa-titulo { display: flex; align-items: center; gap: 10px; }
+.aa-titulo svg { color: var(--q-ink-3); }
+.aa-body { display: grid; gap: 16px; align-content: start; }
+.aa-lede { margin: 0; max-width: 72ch; font-size: 13.5px; line-height: 1.55; color: var(--q-ink-2); }
+.aa-campos { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 22px; }
+.aa-campos .q-field { min-width: 160px; }
+.aa-dato { display: block; padding: 8px 0; font-size: 14px; font-weight: 600; color: var(--q-ink); }
+.aa-check { display: flex; align-items: center; gap: 8px; flex-basis: 100%; font-size: 13.5px; color: var(--q-ink-2); cursor: pointer; }
+.aa-neg { color: var(--q-err); }
+.aa-pos { color: var(--q-ok); }
+.aa-avisos { display: flex; gap: 10px; padding: 10px 14px; border: 1px solid var(--q-line); border-radius: 10px; font-size: 13px; color: var(--q-ink-2); background: var(--q-surface-2); }
+.aa-avisos ul { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.aa-avisos svg { flex-shrink: 0; margin-top: 1px; color: #b7791f; }
+.aa-avisos--err { border-color: var(--q-err-line); color: var(--q-err); background: var(--q-err-bg); }
+.aa-avisos--err svg { color: var(--q-err); }
+.aa-previews { display: grid; gap: 14px; }
+.aa-tabla { overflow-x: auto; }
+.aa-tabla td { vertical-align: top; }
+.q-app .q-content .aa-num { width: 130px; height: 32px; padding: 4px 8px; text-align: right; font-family: var(--q-mono); font-size: 13px; }
+.q-app .q-content .aa-num--cot { width: 100px; }
+.q-app .q-content .aa-mon { width: 84px; height: 32px; }
+.aa-sub { display: block; margin-top: 2px; font-size: 11px; color: var(--q-ink-3); text-align: right; }
+.aa-agregar { justify-self: start; }
+.aa-recargar { margin-bottom: 2px; }

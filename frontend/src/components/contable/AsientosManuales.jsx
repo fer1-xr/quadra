@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom'
 import * as XLSX from 'xlsx'
 import {
   Plus, Pencil, Trash2, Printer, Upload, Copy, Undo2, X, Check, Search, Scale, Wand2, ChevronUp, ChevronDown,
-  FileSpreadsheet, AlertTriangle, CornerDownLeft
+  FileSpreadsheet, AlertTriangle, CornerDownLeft, Lock, Coins
 } from 'lucide-react'
 import PageHead from '../PageHead'
 import { useContable } from './ContableContext'
 import { MontoInput, exportarExcel, MesStepper, SyncEstado, fueraDe } from './ui'
 import '../../styles/AsientosManuales.css'
+import { ModalCierre, ModalValuacion } from './AsientosAutomaticos'
 import { armarDiario, armarMayor, gs, fechaCorta, hoyISO, n0, nuevoId, naturaleza, MESES, CTA } from '../../services/contabilidad'
 import { useRucDnit, estadoDnit } from '../../services/rucDnit'
 
@@ -373,7 +374,8 @@ function ModalAsiento({ inicial, onCerrar, otros }) {
         ...debe.map((l) => ({ cuenta: l.cuenta, debe: n0(l.valor), haber: 0 })),
         ...haber.map((l) => ({ cuenta: l.cuenta, debe: 0, haber: n0(l.valor) }))
       ],
-      editadoEn: inicial.id ? new Date().toISOString() : null
+      editadoEn: inicial.id ? new Date().toISOString() : null,
+      ...(inicial.meta || {})
     })
     onCerrar(true)
   }
@@ -604,6 +606,7 @@ export default function AsientosManuales() {
   const [orden, setOrden] = useState({ campo: 'fecha', dir: 1 })
   const [selId, setSelId] = useState(null)
   const [modal, setModal] = useState(null)
+  const [automatico, setAutomatico] = useState(null) // 'cierre' | 'valuacion'
   const [aviso, setAviso] = useState(null) // { tono, texto, lista? }
   const buscaRef = useRef(null)
   const archivoRef = useRef(null)
@@ -635,7 +638,8 @@ export default function AsientosManuales() {
 
   const abrir = (doc, extra = {}) => { setAviso(null); setModal({ ...aModal(doc), ...extra }) }
   const nuevo = () => abrir(null, { cab: { ...aModal(null).cab, fecha: fechaDefecto() } })
-  const modificar = () => sel && abrir(sel)
+  // los asientos generados (cierre, valuación) conservan su marca al modificarlos
+  const modificar = () => sel && abrir(sel, sel.auto ? { meta: { auto: sel.auto, ...(sel.valuacion ? { valuacion: sel.valuacion } : {}) } } : {})
   const duplicar = () => sel && abrir(sel, { id: undefined, creadoEn: undefined, cab: { ...aModal(sel).cab, fecha: fechaDefecto(), concepto: `${sel.concepto} (copia)` } })
   const revertir = () => {
     if (!sel) return
@@ -691,7 +695,7 @@ export default function AsientosManuales() {
   // Ctrl+F busca, Alt+N nuevo (si no hay ventana abierta)
   useEffect(() => {
     const onKey = (e) => {
-      if (modal) return
+      if (modal || automatico) return
       if (e.ctrlKey && e.key.toLowerCase() === 'f') { e.preventDefault(); buscaRef.current?.focus() }
       if (e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); nuevo() }
     }
@@ -720,6 +724,9 @@ export default function AsientosManuales() {
           <button type="button" className="q-btn q-btn--line" onClick={duplicar} disabled={!sel} title="Copia el asiento con fecha nueva"><Copy size={15} strokeWidth={1.8} /> Duplicar</button>
           <button type="button" className="q-btn q-btn--line" onClick={revertir} disabled={!sel} title="Arma el contraasiento invirtiendo Debe y Haber"><Undo2 size={15} strokeWidth={1.8} /> Revertir</button>
           <button type="button" className="q-btn q-btn--line am-btn-del" onClick={eliminar} disabled={!sel}><Trash2 size={15} strokeWidth={1.8} /> Eliminar</button>
+          <span className="am-barra__sep" aria-hidden="true" />
+          <button type="button" className="q-btn q-btn--line" onClick={() => { setAviso(null); setAutomatico('cierre') }} title="Genera la refundición de resultados, el cierre patrimonial y la reapertura del ejercicio siguiente"><Lock size={15} strokeWidth={1.8} /> Cierre y reapertura</button>
+          <button type="button" className="q-btn q-btn--line" onClick={() => { setAviso(null); setAutomatico('valuacion') }} title="Ajusta al tipo de cambio de la DNIT los saldos en moneda extranjera"><Coins size={15} strokeWidth={1.8} /> Valuación de monedas</button>
           <span className="am-barra__sep" aria-hidden="true" />
           <button type="button" className="q-btn q-btn--line" onClick={imprimirLista} disabled={!lista.length} title={sel ? 'Imprime el asiento seleccionado' : 'Imprime los asientos del período'}><Printer size={15} strokeWidth={1.8} /> Imprimir</button>
           <button type="button" className="q-btn q-btn--line" onClick={() => archivoRef.current?.click()}><Upload size={15} strokeWidth={1.8} /> Importar</button>
@@ -770,7 +777,7 @@ export default function AsientosManuales() {
                   <td>
                     <button type="button" className="am-fila__btn" onClick={(e) => { e.stopPropagation(); setSelId(selId === d.id ? null : d.id) }} aria-pressed={selId === d.id}>
                       <span className="am-fila__concepto">{d.concepto}</span>
-                      <span className="am-fila__meta">{claseLabel(d.clase)}{d.personaNombre ? ` · ${d.personaNombre}` : ''}{d.importado ? ' · importado' : ''}</span>
+                      <span className="am-fila__meta">{claseLabel(d.clase)}{d.auto ? ' · automático' : ''}{d.personaNombre ? ` · ${d.personaNombre}` : ''}{d.importado ? ' · importado' : ''}</span>
                     </button>
                   </td>
                   <td className="ct-num am-col-n">{d.lineas.length}</td>
@@ -810,6 +817,13 @@ export default function AsientosManuales() {
         </section>
       )}
 
+
+      {automatico === 'cierre' && (
+        <ModalCierre onCerrar={(texto) => { setAutomatico(null); if (texto) setAviso({ tono: 'ok', texto }) }} />
+      )}
+      {automatico === 'valuacion' && (
+        <ModalValuacion mes={mes} onCerrar={(texto) => { setAutomatico(null); if (texto) setAviso({ tono: 'ok', texto }) }} />
+      )}
 
       {modal && (
         <ModalAsiento
