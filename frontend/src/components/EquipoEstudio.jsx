@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { UserPlus, Pencil, KeyRound, Trash2, X, Check, Copy, RefreshCw, PauseCircle, PlayCircle, Building2 } from 'lucide-react'
+import { UserPlus, Pencil, KeyRound, Trash2, X, Check, Copy, RefreshCw, PauseCircle, PlayCircle, Building2, Users, ListChecks, Search } from 'lucide-react'
 import PageHead, { Figures } from './PageHead'
 import { useCloudCollection } from '../services/useCloudCollection'
 import { authService } from '../services/authService'
@@ -11,11 +11,105 @@ import '../styles/EquipoEstudio.css'
 
 const VACIO = { nombre: '', email: '', cargo: '', password: '', todos: true, clientes: [], contable: true }
 
-const accesoTexto = (m, totalClientes) => {
-  if (!Array.isArray(m.clientes)) return 'Todos los clientes'
-  const n = m.clientes.length
-  if (!n) return 'Ningún cliente'
-  return `${n} de ${totalClientes} ${totalClientes === 1 ? 'cliente' : 'clientes'}`
+const iniciales = (nombre) => {
+  const partes = String(nombre || '').trim().split(/\s+/).filter(Boolean)
+  if (!partes.length) return '·'
+  return (partes[0][0] + (partes.length > 1 ? partes.at(-1)[0] : '')).toUpperCase()
+}
+
+// sin tildes ni mayúsculas, y el RUC sin guion, para buscar
+const normal = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
+/**
+ * Elige los clientes que atiende un funcionario: búsqueda por razón social o RUC,
+ * marcar/desmarcar lo filtrado y contador de elegidos.
+ */
+function SelectorClientes({ clientes, elegidos, onCambiar }) {
+  const [busqueda, setBusqueda] = useState('')
+  const [soloElegidos, setSoloElegidos] = useState(false)
+  const set = useMemo(() => new Set(elegidos), [elegidos])
+
+  const q = normal(busqueda).replace(/-/g, '')
+  const visibles = clientes.filter((c) => {
+    if (soloElegidos && !set.has(String(c.id))) return false
+    if (!q) return true
+    return normal(c.razonSocial).includes(q) || normal(c.ruc).replace(/-/g, '').includes(q)
+  })
+  const todosVisiblesElegidos = visibles.length > 0 && visibles.every((c) => set.has(String(c.id)))
+
+  const alternar = (id) => onCambiar(set.has(id) ? elegidos.filter((x) => x !== id) : [...elegidos, id])
+  const marcarVisibles = () => {
+    const ids = visibles.map((c) => String(c.id))
+    onCambiar(todosVisiblesElegidos
+      ? elegidos.filter((x) => !ids.includes(x))
+      : [...new Set([...elegidos, ...ids])])
+  }
+
+  if (!clientes.length) {
+    return <p className="q-equipo__nota">Todavía no cargaste clientes. Cargalos en Gestión de Clientes y después asignáselos.</p>
+  }
+
+  return (
+    <div className="q-equipo__selector">
+      <div className="q-equipo__selector-barra">
+        <label className="q-equipo__buscar">
+          <Search size={15} aria-hidden="true" />
+          <input type="search" value={busqueda} placeholder="Razón social o RUC"
+            aria-label="Buscar cliente" onChange={(e) => setBusqueda(e.target.value)} />
+        </label>
+        <span className="q-equipo__contador" aria-live="polite">
+          <strong className="q-mono">{elegidos.length}</strong> de <span className="q-mono">{clientes.length}</span> asignados
+        </span>
+      </div>
+
+      <div className="q-equipo__selector-acciones">
+        <button type="button" onClick={marcarVisibles} disabled={!visibles.length}>
+          {todosVisiblesElegidos ? 'Quitar' : 'Asignar'} {q || soloElegidos ? `los ${visibles.length} filtrados` : 'todos'}
+        </button>
+        <button type="button" className={soloElegidos ? 'is-on' : ''} aria-pressed={soloElegidos} onClick={() => setSoloElegidos((v) => !v)}>
+          Ver sólo asignados
+        </button>
+        {elegidos.length > 0 && <button type="button" onClick={() => onCambiar([])}>Limpiar</button>}
+      </div>
+
+      <ul className="q-equipo__opciones" aria-label="Clientes del estudio">
+        {visibles.map((c) => {
+          const id = String(c.id)
+          const on = set.has(id)
+          return (
+            <li key={id}>
+              <label className={`q-equipo__cliente ${on ? 'is-on' : ''}`}>
+                <input type="checkbox" checked={on} onChange={() => alternar(id)} />
+                <span className="q-equipo__check" aria-hidden="true"><Check size={12} strokeWidth={2.6} /></span>
+                <span className="q-equipo__cliente-nombre">{c.razonSocial || 'Sin nombre'}</span>
+                {c.ruc && <span className="q-equipo__cliente-ruc q-mono">{c.ruc}</span>}
+              </label>
+            </li>
+          )
+        })}
+        {!visibles.length && (
+          <li className="q-equipo__sin-resultados">
+            {soloElegidos && !q ? 'Todavía no asignaste clientes.' : <>Ningún cliente coincide con «{busqueda}».</>}
+          </li>
+        )}
+      </ul>
+    </div>
+  )
+}
+
+// Clientes de un funcionario para la tabla del equipo: nombres, no sólo cantidad
+function ClientesDe({ miembro, clientes }) {
+  if (!Array.isArray(miembro.clientes)) return <span className="q-equipo__todos">Toda la cartera</span>
+  const nombres = miembro.clientes
+    .map((id) => clientes.find((c) => String(c.id) === id)?.razonSocial)
+    .filter(Boolean)
+  if (!nombres.length) return <span className="q-equipo__ninguno">Sin clientes asignados</span>
+  return (
+    <ul className="q-equipo__chips is-tabla" title={nombres.join('\n')}>
+      {nombres.slice(0, 2).map((n) => <li key={n}>{n}</li>)}
+      {nombres.length > 2 && <li className="is-mas">+{nombres.length - 2}</li>}
+    </ul>
+  )
 }
 
 /**
@@ -95,10 +189,6 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
   }
 
   const cambiar = (campo, valor) => setForm((f) => ({ ...f, [campo]: valor }))
-  const alternarCliente = (id) => setForm((f) => ({
-    ...f,
-    clientes: f.clientes.includes(id) ? f.clientes.filter((x) => x !== id) : [...f.clientes, id]
-  }))
 
   const guardar = async (e) => {
     e.preventDefault()
@@ -248,113 +338,200 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
       )}
 
       {form ? (
-        <form className="q-panel q-equipo__form" onSubmit={guardar}>
-          <h2 className="q-card__title">{form.modo === 'nuevo' ? 'Nuevo usuario' : `Editar a ${form.nombre || 'usuario'}`}</h2>
-
-          <div className="q-equipo__grid">
-            <label className="q-field">
-              <span className="q-label">Nombre y apellido *</span>
-              <input className="q-input" value={form.nombre} maxLength={60} autoFocus onChange={(e) => cambiar('nombre', e.target.value)} />
-            </label>
-            <label className="q-field">
-              <span className="q-label">Cargo</span>
-              <input className="q-input" value={form.cargo} maxLength={40} placeholder="Ej: Auxiliar contable" onChange={(e) => cambiar('cargo', e.target.value)} />
-            </label>
-            <label className="q-field">
-              <span className="q-label">Email (con este entra a Quadra) *</span>
-              <input className="q-input" type="email" value={form.email} disabled={form.modo === 'editar'} autoComplete="off"
-                onChange={(e) => cambiar('email', e.target.value)} />
-            </label>
-            {form.modo === 'nuevo' && (
-              <label className="q-field">
-                <span className="q-label">Contraseña inicial * <small>(mínimo 8)</small></span>
-                <div className="q-equipo__fila">
-                  <input className="q-input q-mono" value={form.password} autoComplete="new-password" onChange={(e) => cambiar('password', e.target.value)} />
-                  <button type="button" className="q-btn q-btn--line" title="Generar otra" aria-label="Generar otra contraseña" onClick={() => cambiar('password', contrasenaSugerida())}>
-                    <RefreshCw size={14} />
-                  </button>
-                </div>
-              </label>
-            )}
-          </div>
-
-          <fieldset className="q-equipo__acceso">
-            <legend className="q-label">Clientes que puede ver</legend>
-            <label className="q-equipo__opcion">
-              <input type="radio" name="acceso" checked={form.todos} onChange={() => cambiar('todos', true)} />
-              <span><strong>Todos los clientes</strong><small>También puede agregar clientes nuevos.</small></span>
-            </label>
-            <label className="q-equipo__opcion">
-              <input type="radio" name="acceso" checked={!form.todos} onChange={() => cambiar('todos', false)} />
-              <span><strong>Sólo los clientes que le asigne</strong><small>No ve los demás ni puede agregar clientes.</small></span>
-            </label>
-            {!form.todos && (
-              <div className="q-equipo__clientes">
-                {clientesOrdenados.length === 0 && <p className="q-card__sub">Todavía no cargaste clientes.</p>}
-                {clientesOrdenados.map((c) => (
-                  <label key={c.id} className="q-equipo__cliente">
-                    <input type="checkbox" checked={form.clientes.includes(String(c.id))} onChange={() => alternarCliente(String(c.id))} />
-                    <span>{c.razonSocial || 'Sin nombre'}</span>
-                    {c.ruc && <small className="q-mono">{c.ruc}</small>}
-                  </label>
-                ))}
-              </div>
-            )}
-          </fieldset>
-
-          {plan.contable && (
-            <label className="q-equipo__opcion">
-              <input type="checkbox" checked={form.contable} onChange={(e) => cambiar('contable', e.target.checked)} />
-              <span><strong>Acceso al sistema contable</strong><small>Libros, comprobantes, asientos, informes y formularios.</small></span>
-            </label>
-          )}
-
-          <div className="q-equipo__fila q-equipo__acciones">
-            <button type="button" className="q-btn q-btn--line" onClick={() => setForm(null)} disabled={guardando}>Cancelar</button>
-            <button type="submit" className="q-btn q-btn--primary" disabled={guardando || !formValido}>
-              {guardando ? 'Guardando…' : form.modo === 'nuevo' ? 'Crear usuario' : 'Guardar cambios'}
+        <form className="q-panel q-equipo__form" onSubmit={guardar} aria-labelledby="form-usuario-titulo">
+          <header className="q-equipo__form-head">
+            <div>
+              <h2 id="form-usuario-titulo" className="q-card__title">
+                {form.modo === 'nuevo' ? 'Nuevo usuario del estudio' : `Editar a ${form.nombre || 'usuario'}`}
+              </h2>
+              <p className="q-card__sub">
+                {form.modo === 'nuevo'
+                  ? 'Completá sus datos, elegí qué clientes atiende y entregale la contraseña inicial.'
+                  : 'Los cambios de clientes y permisos rigen desde su próximo ingreso.'}
+              </p>
+            </div>
+            <button type="button" className="q-equipo__cerrar" onClick={() => setForm(null)} aria-label="Cerrar sin guardar" disabled={guardando}>
+              <X size={16} />
             </button>
+          </header>
+
+          <div className="q-equipo__form-cuerpo">
+            <div className="q-equipo__secciones">
+              <section className="q-equipo__seccion" aria-labelledby="sec-datos">
+                <h3 id="sec-datos">Datos de acceso</h3>
+                <div className="q-equipo__grid">
+                  <label className="q-field">
+                    <span className="q-label">Nombre y apellido</span>
+                    <input className="q-input" value={form.nombre} maxLength={60} autoFocus required
+                      placeholder="Ej: María Benítez" onChange={(e) => cambiar('nombre', e.target.value)} />
+                  </label>
+                  <label className="q-field">
+                    <span className="q-label">Cargo <small>opcional</small></span>
+                    <input className="q-input" value={form.cargo} maxLength={40} placeholder="Ej: Auxiliar contable" onChange={(e) => cambiar('cargo', e.target.value)} />
+                  </label>
+                  <label className="q-field">
+                    <span className="q-label">Email</span>
+                    <input className="q-input" type="email" value={form.email} disabled={form.modo === 'editar'} autoComplete="off" required
+                      placeholder="nombre@estudio.com.py" onChange={(e) => cambiar('email', e.target.value)} />
+                    <small className="q-equipo__ayuda">{form.modo === 'editar' ? 'El email no se puede cambiar.' : 'Con este email inicia sesión.'}</small>
+                  </label>
+                  {form.modo === 'nuevo' && (
+                    <label className="q-field">
+                      <span className="q-label">Contraseña inicial</span>
+                      <span className="q-equipo__clave">
+                        <input className="q-input q-mono" value={form.password} autoComplete="new-password" spellCheck={false}
+                          onChange={(e) => cambiar('password', e.target.value)} />
+                        <button type="button" title="Generar otra" aria-label="Generar otra contraseña" onClick={() => cambiar('password', contrasenaSugerida())}>
+                          <RefreshCw size={15} />
+                        </button>
+                      </span>
+                      <small className={`q-equipo__ayuda ${form.password.length < 8 ? 'is-err' : ''}`}>
+                        {form.password.length < 8 ? `Faltan ${8 - form.password.length} caracteres (mínimo 8).` : 'Puede cambiarla después desde Mi Cuenta.'}
+                      </small>
+                    </label>
+                  )}
+                </div>
+              </section>
+
+              <section className="q-equipo__seccion" aria-labelledby="sec-clientes">
+                <h3 id="sec-clientes">Clientes que atiende</h3>
+                <div className="q-equipo__segmento" role="radiogroup" aria-labelledby="sec-clientes">
+                  <label className={form.todos ? 'is-on' : ''}>
+                    <input type="radio" name="acceso" checked={form.todos} onChange={() => cambiar('todos', true)} />
+                    <Users size={15} /> Toda la cartera
+                  </label>
+                  <label className={!form.todos ? 'is-on' : ''}>
+                    <input type="radio" name="acceso" checked={!form.todos} onChange={() => cambiar('todos', false)} />
+                    <ListChecks size={15} /> Clientes asignados
+                  </label>
+                </div>
+                {form.todos ? (
+                  <p className="q-equipo__nota">
+                    Ve los <strong className="q-mono">{clientes.length}</strong> clientes del estudio y los que se sumen. También puede agregar clientes nuevos.
+                  </p>
+                ) : (
+                  <SelectorClientes clientes={clientesOrdenados} elegidos={form.clientes} onCambiar={(ids) => cambiar('clientes', ids)} />
+                )}
+              </section>
+
+              {plan.contable && (
+                <section className="q-equipo__seccion" aria-labelledby="sec-permisos">
+                  <h3 id="sec-permisos">Permisos</h3>
+                  <label className="q-equipo__switch">
+                    <span>
+                      <strong>Sistema contable</strong>
+                      <small>Libros, comprobantes, asientos, informes y formularios de sus clientes.</small>
+                    </span>
+                    <input type="checkbox" role="switch" checked={form.contable} onChange={(e) => cambiar('contable', e.target.checked)} />
+                    <i aria-hidden="true" />
+                  </label>
+                </section>
+              )}
+            </div>
+
+            <aside className="q-equipo__resumen" aria-label="Resumen del usuario">
+              <div className="q-equipo__ficha">
+                <span className="q-equipo__inicial" aria-hidden="true">{iniciales(form.nombre)}</span>
+                <div>
+                  <strong>{form.nombre.trim() || 'Nombre del funcionario'}</strong>
+                  <small>{[form.cargo.trim(), form.email.trim()].filter(Boolean).join(' · ') || 'Cargo · email'}</small>
+                </div>
+              </div>
+              <dl className="q-equipo__resumen-datos">
+                <div>
+                  <dt>Clientes</dt>
+                  <dd className="q-mono">{form.todos ? `Todos · ${clientes.length}` : `${form.clientes.length} / ${clientes.length}`}</dd>
+                </div>
+                {plan.contable && (
+                  <div>
+                    <dt>Sistema contable</dt>
+                    <dd>{form.contable ? 'Habilitado' : 'Sin acceso'}</dd>
+                  </div>
+                )}
+                {form.modo === 'nuevo' && (
+                  <div>
+                    <dt>Usuarios del plan</dt>
+                    <dd className="q-mono">{plan.maxUsuarios == null ? `${activos + 1}` : `${activos + 1} / ${plan.maxUsuarios}`}</dd>
+                  </div>
+                )}
+              </dl>
+              {!form.todos && form.clientes.length > 0 && (
+                <ul className="q-equipo__chips" aria-label="Clientes asignados">
+                  {clientesOrdenados.filter((c) => form.clientes.includes(String(c.id))).slice(0, 6).map((c) => (
+                    <li key={c.id}>{c.razonSocial || 'Sin nombre'}</li>
+                  ))}
+                  {form.clientes.length > 6 && <li className="is-mas">+{form.clientes.length - 6}</li>}
+                </ul>
+              )}
+              {!form.todos && form.clientes.length === 0 && (
+                <p className="q-equipo__falta">Asigná al menos un cliente.</p>
+              )}
+              <div className="q-equipo__resumen-acciones">
+                <button type="submit" className="q-btn q-btn--primary" disabled={guardando || !formValido}>
+                  {form.modo === 'nuevo' ? <UserPlus size={16} /> : <Check size={16} />}
+                  {guardando ? 'Guardando…' : form.modo === 'nuevo' ? 'Crear usuario' : 'Guardar cambios'}
+                </button>
+                <button type="button" className="q-btn q-btn--line" onClick={() => setForm(null)} disabled={guardando}>Cancelar</button>
+              </div>
+            </aside>
           </div>
         </form>
-      ) : (
-        <div className="q-equipo__fila">
-          <button type="button" className="q-btn q-btn--primary" onClick={abrirNuevo} disabled={disponibles <= 0}>
-            <UserPlus size={16} /> Nuevo usuario
-          </button>
-          {disponibles <= 0 && (
-            <span className="q-equipo__tope">
-              Llegaste a {plan.maxUsuarios} usuarios, el máximo del plan {plan.nombre}.{' '}
-              <button type="button" className="q-equipo__link" onClick={onVerPlanes}>Ver planes</button>
-            </span>
-          )}
-        </div>
-      )}
+      ) : null}
 
-      <section className="q-panel q-equipo__lista">
-        <h2 className="q-card__title">Equipo</h2>
+      <section className="q-panel q-equipo__lista" aria-labelledby="equipo-titulo">
+        <header className="q-equipo__lista-head">
+          <div>
+            <h2 id="equipo-titulo" className="q-card__title">Equipo</h2>
+            <p className="q-card__sub">
+              {plan.maxUsuarios == null
+                ? `${activos} ${activos === 1 ? 'usuario activo' : 'usuarios activos'}, sin tope en tu plan.`
+                : disponibles > 0
+                  ? `Podés sumar ${disponibles} ${disponibles === 1 ? 'usuario más' : 'usuarios más'} con el plan ${plan.nombre}.`
+                  : `Llegaste a ${plan.maxUsuarios} usuarios, el máximo del plan ${plan.nombre}.`}
+              {disponibles <= 0 && <> <button type="button" className="q-equipo__link" onClick={onVerPlanes}>Ver planes</button></>}
+            </p>
+          </div>
+          {!form && (
+            <button type="button" className="q-btn q-btn--primary" onClick={abrirNuevo} disabled={disponibles <= 0}>
+              <UserPlus size={16} /> Nuevo usuario
+            </button>
+          )}
+        </header>
+
         {cargando ? (
           <p className="q-card__sub">Cargando usuarios…</p>
         ) : miembros.length === 0 ? (
-          <p className="q-card__sub">Todavía no creaste usuarios. Cada funcionario entra con su propio email y contraseña.</p>
+          <div className="q-equipo__vacio">
+            <span className="q-equipo__inicial is-vacio" aria-hidden="true"><UserPlus size={18} /></span>
+            <p>
+              <strong>Todavía no hay usuarios en tu estudio.</strong>
+              Cada funcionario entra con su propio email y contraseña, y ve sólo los clientes que le asignes.
+            </p>
+          </div>
         ) : (
           <div className="q-equipo__tabla-wrap">
             <table className="q-table q-equipo__tabla">
               <thead>
-                <tr><th>Usuario</th><th>Clientes</th><th>Contable</th><th>Estado</th><th aria-label="Acciones" /></tr>
+                <tr><th>Usuario</th><th>Clientes</th>{plan.contable && <th>Contable</th>}<th>Estado</th><th><span className="q-sr">Acciones</span></th></tr>
               </thead>
               <tbody>
                 {miembros.map((m) => (
                   <tr key={m.user_id} className={m.activo ? '' : 'is-off'}>
                     <td>
-                      <strong>{m.nombre}</strong>
-                      <small>{m.email}{m.cargo ? ` · ${m.cargo}` : ''}</small>
+                      <div className="q-equipo__persona">
+                        <span className="q-equipo__inicial is-chica" aria-hidden="true">{iniciales(m.nombre)}</span>
+                        <div>
+                          <strong>{m.nombre}</strong>
+                          <small>{m.cargo ? `${m.cargo} · ` : ''}{m.email}</small>
+                        </div>
+                      </div>
                     </td>
-                    <td>{accesoTexto(m, clientes.length)}</td>
-                    <td>{plan.contable && m.contable ? 'Sí' : 'No'}</td>
+                    <td><ClientesDe miembro={m} clientes={clientes} /></td>
+                    {plan.contable && <td>{m.contable ? 'Habilitado' : <span className="q-equipo__ninguno">Sin acceso</span>}</td>}
                     <td><span className={`q-tag ${m.activo ? 'is-ok' : 'is-off'}`}>{m.activo ? 'Activo' : 'Suspendido'}</span></td>
                     <td>
                       <div className="q-equipo__btns">
-                        <button type="button" title="Editar" aria-label={`Editar a ${m.nombre}`} onClick={() => abrirEditar(m)}><Pencil size={15} /></button>
+                        <button type="button" title="Editar datos, clientes y permisos" aria-label={`Editar a ${m.nombre}`} onClick={() => abrirEditar(m)}><Pencil size={15} /></button>
                         <button type="button" title="Cambiar contraseña" aria-label={`Cambiar contraseña de ${m.nombre}`} onClick={() => setClaveDe({ miembro: m, password: contrasenaSugerida() })}><KeyRound size={15} /></button>
                         <button type="button" title={m.activo ? 'Suspender' : 'Reactivar'} aria-label={`${m.activo ? 'Suspender' : 'Reactivar'} a ${m.nombre}`} onClick={() => alternarActivo(m)}>
                           {m.activo ? <PauseCircle size={15} /> : <PlayCircle size={15} />}
