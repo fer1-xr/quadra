@@ -10,7 +10,8 @@ const LADO_FOTO = 256
 const porMes = (plan) => (plan.precio == null ? precioPlan(plan) : `${precioPlan(plan)} por mes`)
 const limites = (plan) => [
   plan.contable ? 'con sistema contable' : 'sin sistema contable',
-  plan.maxClientes ? `hasta ${plan.maxClientes} clientes` : 'sin tope de clientes'
+  plan.maxClientes ? `hasta ${plan.maxClientes} clientes` : 'sin tope de clientes',
+  !plan.equipo ? 'un solo usuario' : plan.maxUsuarios == null ? 'usuarios sin tope' : `${plan.maxUsuarios} usuarios para tu equipo`
 ].join(', ')
 
 // "1 año, 2 meses y 5 días" desde la fecha de alta
@@ -236,10 +237,19 @@ function MiCuenta({ user, onUserUpdate, onChangePassword }) {
           </div>
           <div>
             <dt>Nivel de usuario</dt>
-            <dd>
-              <strong className="q-cuenta__nivel"><ShieldCheck size={15} strokeWidth={1.8} /> {planActual.nombre}</strong>
-              <span className="q-cuenta__desde">{porMes(planActual)} · {limites(planActual)}</span>
-            </dd>
+            {perfil?.estudio ? (
+              <dd>
+                <strong className="q-cuenta__nivel"><ShieldCheck size={15} strokeWidth={1.8} /> Usuario de {perfil.estudio.estudio_nombre}</strong>
+                <span className="q-cuenta__desde">
+                  {perfil.estudio.cargo ? `${perfil.estudio.cargo} · ` : ''}Plan {planActual.nombre} · administrado por {perfil.estudio.owner_nombre}
+                </span>
+              </dd>
+            ) : (
+              <dd>
+                <strong className="q-cuenta__nivel"><ShieldCheck size={15} strokeWidth={1.8} /> {planActual.nombre}{planActual.equipo ? ' · Administrador' : ''}</strong>
+                <span className="q-cuenta__desde">{porMes(planActual)} · {limites(planActual)}</span>
+              </dd>
+            )}
           </div>
         </dl>
 
@@ -248,6 +258,15 @@ function MiCuenta({ user, onUserUpdate, onChangePassword }) {
         </button>
       </section>
 
+      {perfil?.estudio ? (
+        <section className="q-panel q-cuenta__planes">
+          <h2 className="q-card__title">Tu plan</h2>
+          <p className="q-cuenta__sub">
+            Tu usuario pertenece a <strong>{perfil.estudio.estudio_nombre}</strong>. El plan, los clientes que ves y
+            los módulos habilitados los administra {perfil.estudio.owner_nombre}.
+          </p>
+        </section>
+      ) : (
       <section className="q-panel q-cuenta__planes">
         <h2 className="q-card__title">Tu plan</h2>
         <p className="q-cuenta__sub">Podés subir o bajar de plan cuando quieras. El cambio se aplica desde el próximo ciclo de facturación.</p>
@@ -281,6 +300,7 @@ function MiCuenta({ user, onUserUpdate, onChangePassword }) {
           })}
         </div>
       </section>
+      )}
 
       {planDestino && (
         <div className="q-cuenta__modal-veil" onClick={() => !cambiandoPlan && setPlanDestino(null)}>
@@ -293,6 +313,12 @@ function MiCuenta({ user, onUserUpdate, onChangePassword }) {
             {!esSubida && (
               <p className="q-cuenta__modal-warn">
                 Al bajar de plan se aplican los límites de {planDestino.nombre}: {limites(planDestino)}.
+              </p>
+            )}
+            {!esSubida && planActual.equipo && !planDestino.equipo && (
+              <p className="q-cuenta__modal-warn">
+                {planDestino.nombre} es para un solo usuario: los usuarios de tu estudio no van a poder entrar
+                hasta que vuelvas a un plan con equipo. Sus cuentas y lo que cargaron no se borran.
               </p>
             )}
             <div className="q-cuenta__modal-acciones">

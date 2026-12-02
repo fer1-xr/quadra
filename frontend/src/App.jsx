@@ -95,6 +95,26 @@ function App() {
     )
   }
 
+  // funcionario de un estudio que ya no tiene un plan con equipo (o fue suspendido)
+  if (user?.estudio && !user.estudio.vigente) {
+    const salir = async () => { await authService.logout(); handleLogout() }
+    return (
+      <div className="q-bloqueo">
+        <div className="q-bloqueo__card" role="alert">
+          <h1>QUADRA</h1>
+          <h2>Tu usuario no está habilitado</h2>
+          <p>
+            {user.estudio.activo
+              ? `El plan de ${user.estudio.estudio_nombre} no incluye usuarios para el equipo en este momento.`
+              : `Tu usuario de ${user.estudio.estudio_nombre} está suspendido.`}{' '}
+            Consultá con {user.estudio.owner_nombre}, que administra el estudio.
+          </p>
+          <button type="button" onClick={salir}>Cerrar sesión</button>
+        </div>
+      </div>
+    )
+  }
+
   if (user) {
     return <Dashboard user={user} onLogout={handleLogout} onUserUpdate={setUser} />
   }

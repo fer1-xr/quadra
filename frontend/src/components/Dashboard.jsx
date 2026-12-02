@@ -21,6 +21,7 @@ import GestionClientes from './GestionClientes'
 import SeleccionarContribuyente from './SeleccionarContribuyente'
 import Historial from './Historial'
 import MiCuenta from './MiCuenta'
+import EquipoEstudio from './EquipoEstudio'
 import GuardarEnNube from './GuardarEnNube'
 import NotasReuniones from './NotasReuniones'
 import Vencimientos from './Vencimientos'
@@ -30,7 +31,7 @@ import { soloIrp } from '../services/irp'
 import MenuContable, { MarangatuLink, vistasDe } from './contable/MenuContable'
 import { ContribuyenteContext } from '../services/historialService'
 import { moduloDisponible } from '../services/informes'
-import { tieneContable } from '../services/planes'
+import { tieneContable, esMiembro, clientesRestringidos } from '../services/planes'
 import PageHead, { Figures } from './PageHead'
 import { API_BASE_URL, authHeaders } from '../services/api'
 import '../styles/Dashboard.css'
@@ -55,7 +56,12 @@ const VISTAS_CONTRIBUYENTE = new Set([
 
 
 function Dashboard({ user, onLogout, onUserUpdate }) {
-  const [contribuyente, setContribuyente] = useState(() => leerJSON(CONTRIBUYENTE_KEY))
+  const [contribuyente, setContribuyente] = useState(() => {
+    const c = leerJSON(CONTRIBUYENTE_KEY)
+    // un funcionario no sigue dentro de un cliente que el administrador le quitó
+    if (c && clientesRestringidos(user) && !user.estudio.clientes.includes(String(c.clienteId))) return null
+    return c
+  })
   const [libroFiles, setLibroFiles] = useState([])
   const [rg90Files, setRg90Files] = useState([])
   const [discrepancies, setDiscrepancies] = useState([])
@@ -726,6 +732,10 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
 
             {view === 'clientes' && (
               <GestionClientes user={user} onTrabajar={trabajarEnCliente} onVerPlanes={() => handleNavigate('cuenta')} />
+            )}
+
+            {view === 'equipo' && !esMiembro(user) && (
+              <EquipoEstudio user={user} onUserUpdate={onUserUpdate} onVerPlanes={() => handleNavigate('cuenta')} />
             )}
           </div>
         </main>

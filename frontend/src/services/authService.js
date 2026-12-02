@@ -1,13 +1,17 @@
 import { supabase } from './supabaseClient'
+import { miEstudio, olvidarEspacio } from './estudio'
 
-// Forma del usuario que se guarda en localStorage y recibe la app
-const toLocalUser = (u) => ({
+// Forma del usuario que se guarda en localStorage y recibe la app.
+// estudio: datos del estudio si es funcionario de uno (plan, clientes asignados, etc.); null si es titular.
+const toLocalUser = (u, estudio = null) => ({
   id: u.id,
   email: u.email,
   name: u.user_metadata?.name || u.email.split('@')[0],
   avatar_url: u.user_metadata?.avatar_url || null,
   plan: u.user_metadata?.plan || 'auxiliar',
+  estudio_nombre: u.user_metadata?.estudio_nombre || '',
   created_at: u.created_at,
+  estudio,
 })
 
 export const authService = {
@@ -56,13 +60,17 @@ export const authService = {
       })
 
       if (error) {
+        if (/banned/i.test(error.message || '')) {
+          throw new Error('Tu usuario está suspendido. Consultá con el administrador de tu estudio.')
+        }
         throw new Error(error.message)
       }
 
       // Guardar sesión
       if (data.session) {
+        olvidarEspacio()
         localStorage.setItem('quaedra_token', data.session.access_token)
-        localStorage.setItem('quaedra_user', JSON.stringify(toLocalUser(data.user)))
+        localStorage.setItem('quaedra_user', JSON.stringify(toLocalUser(data.user, await miEstudio())))
       }
 
       return data
@@ -109,6 +117,7 @@ export const authService = {
   logout: async () => {
     try {
       await supabase.auth.signOut()
+      olvidarEspacio()
       localStorage.removeItem('quaedra_token')
       localStorage.removeItem('quaedra_user')
     } catch (error) {
@@ -136,14 +145,14 @@ export const authService = {
   getProfile: async () => {
     const { data, error } = await supabase.auth.getUser()
     if (error || !data?.user) throw new Error(error?.message || 'No se pudo leer la cuenta')
-    return toLocalUser(data.user)
+    return toLocalUser(data.user, await miEstudio())
   },
 
   // Actualiza nombre, foto o plan (user_metadata) y la copia local
   updateProfile: async (changes) => {
     const { data, error } = await supabase.auth.updateUser({ data: changes })
     if (error) throw new Error(error.message || 'No se pudieron guardar los cambios')
-    const user = toLocalUser(data.user)
+    const user = toLocalUser(data.user, authService.getUser()?.estudio || null)
     localStorage.setItem('quaedra_user', JSON.stringify(user))
     return user
   },

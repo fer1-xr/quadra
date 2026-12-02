@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { espacioId } from './estudio'
 
 const TABLE = 'workspace_items'
 const SAVE_DELAY = 500
@@ -63,7 +64,7 @@ export function useCloudCollection(kind, legacyKey) {
         upserts.forEach((u) => remote.set(u.id, u.json))
       }
       if (deletes.length) {
-        const { error } = await supabase.from(TABLE).delete().eq('kind', kind).in('id', deletes)
+        const { error } = await supabase.from(TABLE).delete().eq('user_id', userId).eq('kind', kind).in('id', deletes)
         if (error) throw error
         deletes.forEach((id) => remote.delete(id))
       }
@@ -80,7 +81,9 @@ export function useCloudCollection(kind, legacyKey) {
 
     ;(async () => {
       const { data: { session } } = await supabase.auth.getSession()
-      const userId = session?.user?.id || null
+      const sesionId = session?.user?.id || null
+      // los datos son del estudio (titular); los favoritos, de cada usuario
+      const userId = kind === 'favorito' ? sesionId : await espacioId(sesionId)
       const cacheKey = `${legacyKey}:${userId || 'local'}`
       ctx.current = { userId, cacheKey, remote: new Map(), online: false }
 
@@ -95,6 +98,7 @@ export function useCloudCollection(kind, legacyKey) {
       const { data, error } = await supabase
         .from(TABLE)
         .select('id, data')
+        .eq('user_id', userId)
         .eq('kind', kind)
         .order('created_at', { ascending: true })
         .order('id', { ascending: true })

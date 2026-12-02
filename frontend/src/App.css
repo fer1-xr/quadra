@@ -171,3 +171,31 @@ html.dark ::-webkit-scrollbar-thumb {
 html.dark ::-webkit-scrollbar-thumb:hover {
   background: var(--text-secondary);
 }
+
+/* Funcionario sin acceso (plan del estudio sin equipo o usuario suspendido) */
+.q-bloqueo { display: grid; place-items: center; min-height: 100vh; padding: 24px; background: #f4f6fa; }
+.q-bloqueo__card {
+  display: grid;
+  gap: 12px;
+  width: min(440px, 100%);
+  padding: 28px;
+  border: 1px solid #dde3ec;
+  border-radius: 16px;
+  background: #fff;
+  color: #1b2a4a;
+}
+.q-bloqueo__card h1 { font-size: 14px; letter-spacing: 0.2em; color: #6b7a90; }
+.q-bloqueo__card h2 { font-size: 21px; font-weight: 600; letter-spacing: -0.015em; }
+.q-bloqueo__card p { font-size: 14.5px; line-height: 1.55; color: #44526a; }
+.q-bloqueo__card button {
+  justify-self: start;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 550;
+  color: #fff;
+  background: #1b2a4a;
+  cursor: pointer;
+}

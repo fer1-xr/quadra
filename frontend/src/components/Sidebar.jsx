@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
-import { Home, BookOpen, BarChart3, Wallet, Calculator, Building2, TrendingUp, LineChart, CreditCard, Sun, Moon, LogOut, CheckSquare, Target, FileText, Users, Briefcase, ArrowLeftRight, History, Pin, PanelLeft, PanelLeftClose, X, NotebookPen, CalendarClock } from 'lucide-react'
+import { Home, BookOpen, BarChart3, Wallet, Calculator, Building2, TrendingUp, LineChart, CreditCard, Sun, Moon, LogOut, CheckSquare, Target, FileText, Users, Briefcase, ArrowLeftRight, History, Pin, PanelLeft, PanelLeftClose, X, NotebookPen, CalendarClock, UserCog } from 'lucide-react'
 import { moduloDisponible } from '../services/informes'
+import { esAdminEstudio } from '../services/planes'
 import '../styles/Sidebar.css'
 
 const MODOS = [
@@ -77,7 +78,9 @@ function Sidebar({ currentView, onNavigate, user, onLogout, isOpen = false, onCl
   const gestion = {
     label: 'Gestión',
     items: [
-      { id: 'clientes', label: 'Gestión de Clientes', icon: Users }
+      { id: 'clientes', label: 'Gestión de Clientes', icon: Users },
+      // el titular de un plan con equipo administra los usuarios de su estudio
+      ...(esAdminEstudio(user) ? [{ id: 'equipo', label: 'Usuarios del estudio', icon: UserCog }] : [])
     ]
   }
 
@@ -243,6 +246,7 @@ function Sidebar({ currentView, onNavigate, user, onLogout, isOpen = false, onCl
             <span className="q-sidebar__user">
               <span>Mi Cuenta</span>
               {displayName && <small>{displayName}</small>}
+              {user?.estudio?.estudio_nombre && <small>{user.estudio.estudio_nombre}</small>}
             </span>
           </button>
           <div className="q-sidebar__actions">

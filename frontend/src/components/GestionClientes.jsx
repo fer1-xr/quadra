@@ -8,7 +8,7 @@ import { Plus, Edit2, Trash2, Download, Users, X, Pencil, Check, LogIn } from 'l
 import '../styles/GestionClientes.css'
 import CampoDnit from './CampoDnit'
 import { rucDnitExacto } from '../services/rucDnit'
-import { planDe, clientesDisponibles } from '../services/planes'
+import { planDe, clientesDisponibles, clientesRestringidos, esMiembro } from '../services/planes'
 
 // Impuestos vigentes en Paraguay
 export const TIPOS_IMPUESTO = [
@@ -60,6 +60,8 @@ function GestionClientes({ user, onTrabajar, onVerPlanes }) {
   const [clientes, setClientes, syncStatus] = useCloudCollection('cliente', 'quadra_clientes')
   const plan = planDe(user)
   const sinCupo = clientesDisponibles(user, clientes.length) <= 0
+  // un funcionario con clientes asignados no ve toda la cartera ni agrega clientes
+  const soloAsignados = clientesRestringidos(user)
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
   const [editandoId, setEditandoId] = useState(null)
   const [busqueda, setBusqueda] = useState('')
@@ -496,18 +498,23 @@ function GestionClientes({ user, onTrabajar, onVerPlanes }) {
       )}
 
       {/* Botón para mostrar formulario */}
-      {!mostrarFormulario && !sinCupo && (
+      {!mostrarFormulario && soloAsignados && (
+        <div className="clientes-limite" role="status">
+          <p>Ves los clientes que te asignaron en tu estudio. Para sumar un cliente, pedíselo a quien administra el estudio.</p>
+        </div>
+      )}
+      {!mostrarFormulario && !sinCupo && !soloAsignados && (
         <button className="btn btn-add-cliente" onClick={() => setMostrarFormulario(true)}>
           <Plus size={16} strokeWidth={1.8} /> Agregar Cliente
         </button>
       )}
-      {!mostrarFormulario && sinCupo && (
+      {!mostrarFormulario && sinCupo && !soloAsignados && (
         <div className="clientes-limite" role="status">
           <p>
             Llegaste a <strong>{plan.maxClientes} clientes</strong>, el máximo del plan {plan.nombre}.
-            Para agregar más, subí de plan.
+            {esMiembro(user) ? 'Para agregar más, el administrador del estudio tiene que subir de plan.' : 'Para agregar más, subí de plan.'}
           </p>
-          <button type="button" className="btn btn-add-cliente" onClick={onVerPlanes}>Ver planes</button>
+          {!esMiembro(user) && <button type="button" className="btn btn-add-cliente" onClick={onVerPlanes}>Ver planes</button>}
         </div>
       )}
 
