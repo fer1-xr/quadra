@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { UserPlus, Pencil, KeyRound, Trash2, X, Check, Copy, RefreshCw, PauseCircle, PlayCircle, Building2, Users, ListChecks, Search } from 'lucide-react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { UserPlus, Pencil, KeyRound, Trash2, X, Check, Copy, RefreshCw, PauseCircle, PlayCircle, Building2, Users, ListChecks, Search, Camera } from 'lucide-react'
 import PageHead, { Figures } from './PageHead'
 import { useCloudCollection } from '../services/useCloudCollection'
 import { authService } from '../services/authService'
@@ -8,9 +8,19 @@ import {
   listarMiembros, crearMiembro, actualizarMiembro, cambiarContrasenaMiembro, eliminarMiembro, contrasenaSugerida
 } from '../services/estudio'
 import { validarContrasena } from '../services/passwordPolicy'
+import { errorFoto, prepararFoto } from '../services/fotoPerfil'
 import '../styles/EquipoEstudio.css'
 
-const VACIO = { nombre: '', email: '', cargo: '', password: '', todos: true, clientes: [], contable: true }
+const VACIO = { nombre: '', email: '', cargo: '', password: '', todos: true, clientes: [], contable: true, avatar: null }
+
+// Foto del funcionario, o sus iniciales si no tiene
+function Avatar({ nombre, url, chica }) {
+  return (
+    <span className={`q-equipo__inicial ${chica ? 'is-chica' : ''}`} aria-hidden="true">
+      {url ? <img src={url} alt="" /> : iniciales(nombre)}
+    </span>
+  )
+}
 
 const iniciales = (nombre) => {
   const partes = String(nombre || '').trim().split(/\s+/).filter(Boolean)
@@ -130,6 +140,9 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
   const [borrarA, setBorrarA] = useState(null)
   const [nombreEstudio, setNombreEstudio] = useState(user?.estudio_nombre || '')
   const [editandoEstudio, setEditandoEstudio] = useState(false)
+  const [subiendoFoto, setSubiendoFoto] = useState(false)
+  const [errorDeFoto, setErrorDeFoto] = useState(null)
+  const inputFoto = useRef(null)
 
   const activos = miembros.filter((m) => m.activo).length
   const disponibles = usuariosDisponibles(user, activos)
@@ -171,14 +184,18 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
 
   const abrirNuevo = () => {
     setAviso(null)
+    setErrorDeFoto(null)
     setForm({ modo: 'nuevo', ...VACIO, password: contrasenaSugerida() })
   }
 
   const abrirEditar = (m) => {
     setAviso(null)
+    setErrorDeFoto(null)
     setForm({
       modo: 'editar',
       userId: m.user_id,
+      avatar: m.avatar_url || null,
+      avatarOriginal: m.avatar_url || null,
       nombre: m.nombre,
       email: m.email,
       cargo: m.cargo || '',
@@ -191,6 +208,25 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
 
   const cambiar = (campo, valor) => setForm((f) => ({ ...f, [campo]: valor }))
 
+  // La foto se sube a la carpeta del titular; se asigna al funcionario al guardar
+  const elegirFoto = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const malo = errorFoto(file)
+    if (malo) { setErrorDeFoto(malo); return }
+    setErrorDeFoto(null)
+    setSubiendoFoto(true)
+    try {
+      const url = await authService.uploadAvatar(user.id, await prepararFoto(file), 'equipo')
+      cambiar('avatar', url)
+    } catch (err) {
+      setErrorDeFoto(`No se pudo subir la foto: ${err.message}`)
+    } finally {
+      setSubiendoFoto(false)
+    }
+  }
+
   const guardar = async (e) => {
     e.preventDefault()
     setGuardando(true)
@@ -201,6 +237,7 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
       clientes: form.todos ? null : form.clientes,
       contable: form.contable
     }
+    if (form.modo === 'nuevo' ? form.avatar : form.avatar !== form.avatarOriginal) datos.avatar_url = form.avatar
     try {
       if (form.modo === 'nuevo') {
         const m = await crearMiembro({ ...datos, email: form.email.trim(), password: form.password })
@@ -432,11 +469,28 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
 
             <aside className="q-equipo__resumen" aria-label="Resumen del usuario">
               <div className="q-equipo__ficha">
-                <span className="q-equipo__inicial" aria-hidden="true">{iniciales(form.nombre)}</span>
+                <button type="button" className={`q-equipo__foto ${subiendoFoto ? 'is-cargando' : ''}`}
+                  onClick={() => inputFoto.current?.click()} disabled={subiendoFoto || guardando}
+                  aria-label={form.avatar ? 'Cambiar foto de perfil' : 'Subir foto de perfil'} title="Foto de perfil">
+                  <Avatar nombre={form.nombre} url={form.avatar} />
+                  <span className="q-equipo__foto-cam" aria-hidden="true"><Camera size={12} strokeWidth={2.2} /></span>
+                </button>
                 <div>
                   <strong>{form.nombre.trim() || 'Nombre del funcionario'}</strong>
                   <small>{[form.cargo.trim(), form.email.trim()].filter(Boolean).join(' · ') || 'Cargo · email'}</small>
                 </div>
+              </div>
+              <input ref={inputFoto} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={elegirFoto} />
+              <div className="q-equipo__foto-acciones">
+                <button type="button" className="q-equipo__link" onClick={() => inputFoto.current?.click()} disabled={subiendoFoto || guardando}>
+                  {subiendoFoto ? 'Subiendo foto…' : form.avatar ? 'Cambiar foto' : 'Subir foto de perfil'}
+                </button>
+                {form.avatar && !subiendoFoto && (
+                  <button type="button" className="q-equipo__link is-quitar" onClick={() => cambiar('avatar', null)} disabled={guardando}>Quitar</button>
+                )}
+                {errorDeFoto
+                  ? <small className="q-equipo__ayuda is-err" role="alert">{errorDeFoto}</small>
+                  : !form.avatar && <small className="q-equipo__ayuda">Opcional · JPG, PNG o WebP hasta 5 MB.</small>}
               </div>
               <dl className="q-equipo__resumen-datos">
                 <div>
@@ -468,7 +522,7 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
                 <p className="q-equipo__falta">Asigná al menos un cliente.</p>
               )}
               <div className="q-equipo__resumen-acciones">
-                <button type="submit" className="q-btn q-btn--primary" disabled={guardando || !formValido}>
+                <button type="submit" className="q-btn q-btn--primary" disabled={guardando || subiendoFoto || !formValido}>
                   {form.modo === 'nuevo' ? <UserPlus size={16} /> : <Check size={16} />}
                   {guardando ? 'Guardando…' : form.modo === 'nuevo' ? 'Crear usuario' : 'Guardar cambios'}
                 </button>
@@ -520,7 +574,7 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
                   <tr key={m.user_id} className={m.activo ? '' : 'is-off'}>
                     <td>
                       <div className="q-equipo__persona">
-                        <span className="q-equipo__inicial is-chica" aria-hidden="true">{iniciales(m.nombre)}</span>
+                        <Avatar nombre={m.nombre} url={m.avatar_url} chica />
                         <div>
                           <strong>{m.nombre}</strong>
                           <small>{m.cargo ? `${m.cargo} · ` : ''}{m.email}</small>

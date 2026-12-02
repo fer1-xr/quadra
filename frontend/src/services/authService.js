@@ -165,9 +165,10 @@ export const authService = {
     return user
   },
 
-  // Sube la foto de perfil al bucket "avatars" y devuelve su URL pública
-  uploadAvatar: async (userId, blob) => {
-    const path = `${userId}/avatar-${Date.now()}.jpg`
+  // Sube la foto de perfil al bucket "avatars" (carpeta del usuario que sube) y devuelve su URL pública.
+  // El titular del estudio sube las de sus funcionarios a su propia carpeta con prefijo "equipo".
+  uploadAvatar: async (userId, blob, prefijo = 'avatar') => {
+    const path = `${userId}/${prefijo}-${Date.now()}.jpg`
     const { error } = await supabase.storage
       .from('avatars')
       .upload(path, blob, { contentType: 'image/jpeg', upsert: true })

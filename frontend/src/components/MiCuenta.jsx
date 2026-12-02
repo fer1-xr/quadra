@@ -2,10 +2,9 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Camera, Check, KeyRound, Pencil, ArrowUp, ArrowDown, X, CalendarDays, Mail, ShieldCheck } from 'lucide-react'
 import { authService } from '../services/authService'
 import { PLANES, planDe, precioPlan } from '../services/planes'
+import { errorFoto, prepararFoto } from '../services/fotoPerfil'
+import { sincronizarMiFoto } from '../services/estudio'
 import '../styles/MiCuenta.css'
-
-const MAX_FOTO_MB = 5
-const LADO_FOTO = 256
 
 const porMes = (plan) => (plan.precio == null ? precioPlan(plan) : `${precioPlan(plan)} por mes`)
 const limites = (plan) => [
@@ -32,27 +31,6 @@ function antiguedad(desde) {
   if (meses) partes.push(`${meses} ${meses === 1 ? 'mes' : 'meses'}`)
   if (dias || !partes.length) partes.push(`${dias} ${dias === 1 ? 'día' : 'días'}`)
   return partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : partes[0]
-}
-
-// Recorta al centro y reduce a un cuadrado JPEG
-function prepararFoto(file) {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    const url = URL.createObjectURL(file)
-    img.onload = () => {
-      const lado = Math.min(img.width, img.height)
-      const canvas = document.createElement('canvas')
-      canvas.width = LADO_FOTO
-      canvas.height = LADO_FOTO
-      canvas.getContext('2d').drawImage(
-        img, (img.width - lado) / 2, (img.height - lado) / 2, lado, lado, 0, 0, LADO_FOTO, LADO_FOTO
-      )
-      URL.revokeObjectURL(url)
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('No se pudo procesar la imagen'))), 'image/jpeg', 0.88)
-    }
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('El archivo no es una imagen válida')) }
-    img.src = url
-  })
 }
 
 function MiCuenta({ user, onUserUpdate, onChangePassword }) {
@@ -90,8 +68,8 @@ function MiCuenta({ user, onUserUpdate, onChangePassword }) {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
-    if (!file.type.startsWith('image/')) { setAviso({ tipo: 'err', texto: 'Elegí un archivo de imagen (JPG, PNG o WebP).' }); return }
-    if (file.size > MAX_FOTO_MB * 1024 * 1024) { setAviso({ tipo: 'err', texto: `La imagen supera los ${MAX_FOTO_MB} MB.` }); return }
+    const malo = errorFoto(file)
+    if (malo) { setAviso({ tipo: 'err', texto: malo }); return }
 
     setSubiendo(true)
     setAviso(null)
@@ -99,6 +77,7 @@ function MiCuenta({ user, onUserUpdate, onChangePassword }) {
       const blob = await prepararFoto(file)
       const url = await authService.uploadAvatar(perfil.id, blob)
       aplicar(await authService.updateProfile({ avatar_url: url }), 'Foto de perfil actualizada.')
+      sincronizarMiFoto(url)
     } catch (err) {
       setAviso({ tipo: 'err', texto: `No se pudo subir la foto: ${err.message}` })
     } finally {
@@ -109,6 +88,7 @@ function MiCuenta({ user, onUserUpdate, onChangePassword }) {
   const quitarFoto = async () => {
     try {
       aplicar(await authService.updateProfile({ avatar_url: null }), 'Foto de perfil eliminada.')
+      sincronizarMiFoto(null)
     } catch (err) {
       setAviso({ tipo: 'err', texto: err.message })
     }

@@ -32,7 +32,7 @@ export async function miEstudio() {
 export async function listarMiembros() {
   const { data, error } = await supabase
     .from('estudio_miembros')
-    .select('user_id, nombre, email, cargo, clientes, contable, activo, created_at')
+    .select('*') // incluye avatar_url cuando la migración estudio_miembros_avatar está aplicada
     .order('created_at', { ascending: true })
   if (error) throw new Error(error.message || 'No se pudieron leer los usuarios del estudio')
   return data
@@ -51,6 +51,11 @@ async function llamar(body) {
   }
   if (data?.error) throw new Error(data.error)
   return data
+}
+
+/** Copia la foto del funcionario a su fila del estudio (no hace nada si es titular). */
+export async function sincronizarMiFoto(url) {
+  try { await supabase.rpc('sincronizar_mi_foto', { url: url || '' }) } catch { /* sin la migración */ }
 }
 
 export const crearMiembro = (m) => llamar({ accion: 'crear', ...m }).then((r) => r.miembro)

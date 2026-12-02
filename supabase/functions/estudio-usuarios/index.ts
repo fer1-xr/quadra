@@ -83,6 +83,15 @@ Deno.serve(async (req) => {
     return count || 0
   }
 
+  // foto del funcionario: sólo URLs públicas de la carpeta del titular en el bucket avatars (o null para quitarla)
+  const carpetaFotos = `${url}/storage/v1/object/public/avatars/${titular.id}/`
+  const limpiarFoto = (v: unknown): string | null => {
+    if (v == null || v === '') return null
+    const s = String(v)
+    if (!s.startsWith(carpetaFotos) || s.includes('..')) throw new Error('Foto de perfil inválida.')
+    return s
+  }
+
   // miembro del estudio de quien llama
   const miembroDe = async (id: unknown) => {
     if (!id) return null
@@ -100,6 +109,8 @@ Deno.serve(async (req) => {
       const errorClave = validarContrasena(password, email)
       if (errorClave) return falla(errorClave)
       if (!nombre) return falla('Falta el nombre del funcionario.')
+      let foto: string | null
+      try { foto = limpiarFoto(body.avatar_url) } catch (e) { return falla((e as Error).message) }
       if (tope != null && (await contarActivos()) >= tope) {
         return falla(`Tu plan permite hasta ${tope} usuarios además del tuyo. Subí de plan para agregar más.`, 409)
       }
@@ -108,7 +119,7 @@ Deno.serve(async (req) => {
         email,
         password,
         email_confirm: true,
-        user_metadata: { name: nombre, estudio_owner: titular.id },
+        user_metadata: { name: nombre, estudio_owner: titular.id, ...(foto ? { avatar_url: foto } : {}) },
       })
       if (error || !creado?.user) {
         const ya = /already|registered|exists/i.test(error?.message || '')
@@ -124,6 +135,7 @@ Deno.serve(async (req) => {
         clientes: limpiarClientes(body.clientes),
         contable: body.contable !== false,
         activo: true,
+        ...(foto ? { avatar_url: foto } : {}),
       }
       const { data, error: errFila } = await admin.from('estudio_miembros').insert(fila).select().single()
       if (errFila) {
@@ -146,6 +158,9 @@ Deno.serve(async (req) => {
       if ('cargo' in body) cambios.cargo = String(body.cargo || '').trim() || null
       if ('clientes' in body) cambios.clientes = limpiarClientes(body.clientes)
       if ('contable' in body) cambios.contable = body.contable !== false
+      if ('avatar_url' in body) {
+        try { cambios.avatar_url = limpiarFoto(body.avatar_url) } catch (e) { return falla((e as Error).message) }
+      }
       if ('activo' in body) {
         const activo = body.activo !== false
         if (activo && !miembro.activo && tope != null && (await contarActivos()) >= tope) {
@@ -158,8 +173,12 @@ Deno.serve(async (req) => {
         })
         if (error) throw error
       }
-      if (cambios.nombre) {
-        await admin.auth.admin.updateUserById(miembro.user_id, { user_metadata: { name: cambios.nombre } })
+      // nombre y foto también en la cuenta del funcionario (los ve en la barra lateral y Mi Cuenta)
+      const meta: Record<string, unknown> = {}
+      if (cambios.nombre) meta.name = cambios.nombre
+      if ('avatar_url' in cambios) meta.avatar_url = cambios.avatar_url
+      if (Object.keys(meta).length) {
+        await admin.auth.admin.updateUserById(miembro.user_id, { user_metadata: meta })
       }
       const { data, error } = await admin.from('estudio_miembros').update(cambios)
         .eq('user_id', miembro.user_id).select().single()
