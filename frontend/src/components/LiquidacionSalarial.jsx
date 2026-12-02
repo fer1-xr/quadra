@@ -390,6 +390,10 @@ function LiquidacionSalarial({ restaurar = null }) {
               </button>
             </div>
 
+            <p className="liq-aviso-legal">
+              Este cálculo es una herramienta de ayuda auxiliar y no constituye una liquidación final. Su validez depende de la revisión y el visto bueno del contador o profesional responsable. Quadra no se hace responsable por el uso que se haga de esta información.
+            </p>
+
             <div className="leyes-footer">
               <p><strong>Marco legal (Código del Trabajo, Ley 213/93):</strong></p>
               <ul className="leyes-list">

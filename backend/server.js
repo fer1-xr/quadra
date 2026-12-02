@@ -824,74 +824,232 @@ function antiguedadTexto(a) {
   return p.join(', ');
 }
 
+const AVISO_LIQ = 'Este cálculo es una herramienta de ayuda auxiliar y no constituye una liquidación final. Su validez depende de la revisión y el visto bueno del contador o profesional responsable. Quadra no se hace responsable por el uso que se haga de esta información.';
+
+// 2026-03-15 → 15/03/2026
+function fechaLiq(f) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(f || ''));
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : String(f || '');
+}
+
+function emisionLiq() {
+  return new Date().toLocaleDateString('es-PY', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Asuncion' });
+}
+
+function datosEmpleadoLiq(d) {
+  return [
+    ['Empleado', d.nombreEmpleado || ''],
+    ['Cédula de identidad', d.cedula || ''],
+    ['Cargo', d.cargo || '—'],
+    ['Motivo de egreso', MODALIDAD_LIQ[d.modalidad] || d.modalidad || ''],
+    ['Fecha de ingreso', fechaLiq(d.fechaIngreso)],
+    ['Último día trabajado', fechaLiq(d.fechaEgreso)],
+    ['Antigüedad', antiguedadTexto(d.antiguedad)],
+    ['Salario mensual', Number(d.salarioMensual) || 0]
+  ];
+}
+
 app.post('/api/liquidacion/excel', verifyToken, async (req, res) => {
   try {
     const datos = req.body;
     const { haberes, descuentos } = conceptosLiquidacion(datos);
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet('Liquidación');
-
-    const headerStyle = {
-      fill: { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2C3E50' } },
-      font: { bold: true, color: { argb: 'FFFFFFFF' }, size: 11 },
-      alignment: { horizontal: 'center', vertical: 'middle', wrapText: true }
-    };
-    const gsFormat = '#,##0';
-    const bold = { bold: true, color: { argb: 'FF333333' } };
-
-    ws.columns = [{ width: 32 }, { width: 46 }, { width: 18 }];
-
-    ws.addRow(['LIQUIDACIÓN DE HABERES']);
-    ws.getCell('A1').font = { bold: true, size: 14, color: { argb: 'FF2C3E50' } };
-    ws.mergeCells('A1:C1');
-    ws.addRow([]);
-
-    const info = [
-      ['Empleado', datos.nombreEmpleado],
-      ['Cédula de identidad', datos.cedula],
-      ['Cargo', datos.cargo || ''],
-      ['Modalidad', MODALIDAD_LIQ[datos.modalidad] || datos.modalidad || ''],
-      ['Fecha de ingreso', datos.fechaIngreso || ''],
-      ['Último día trabajado', datos.fechaEgreso || ''],
-      ['Antigüedad', antiguedadTexto(datos.antiguedad)],
-      ['Salario mensual (Gs.)', Number(datos.salarioMensual) || 0]
-    ];
-    info.forEach(([k, v]) => {
-      const r = ws.addRow([k, v]);
-      r.getCell(1).font = bold;
-      if (typeof v === 'number') r.getCell(2).numFmt = gsFormat;
+    wb.creator = 'Quadra';
+    wb.created = new Date();
+    const ws = wb.addWorksheet('Liquidación', {
+      views: [{ showGridLines: false }],
+      pageSetup: {
+        paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+        margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.7, header: 0.3, footer: 0.3 },
+        horizontalCentered: true
+      },
+      headerFooter: {
+        oddFooter: '&L&7&"Calibri,Italic"Cálculo auxiliar. No constituye liquidación final.&R&7Página &P de &N'
+      }
     });
-    ws.addRow([]);
 
-    const header = ws.addRow(['Concepto', 'Cálculo', 'Monto (Gs.)']);
-    header.eachCell((c) => { c.style = headerStyle; });
+    const NAVY = 'FF1E2A3A';
+    const ACCENT = 'FF2F6FED';
+    const LINE = 'FFD9DEE5';
+    const ZEBRA = 'FFF6F8FB';
+    const MUTED = 'FF6B7280';
+    const INK = 'FF1F2937';
+    const GS = '"Gs." #,##0;[Red]-"Gs." #,##0';
+    const fill = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+    const hair = { style: 'thin', color: { argb: LINE } };
 
-    const seccion = (titulo, items, totalLabel, total) => {
-      ws.addRow([titulo]).getCell(1).font = bold;
-      items.forEach((it) => {
-        const r = ws.addRow([it.concepto, it.detalle || '', Number(it.monto) || 0]);
-        r.getCell(3).numFmt = gsFormat;
+    ws.columns = [{ width: 2 }, { width: 34 }, { width: 50 }, { width: 22 }, { width: 2 }];
+    const ancho = (r) => ws.mergeCells(`B${r}:D${r}`);
+
+    // Encabezado
+    ws.getRow(1).height = 8;
+    let r = 2;
+    ['B', 'C', 'D'].forEach((c) => { ws.getCell(`${c}${r}`).fill = fill(NAVY); ws.getCell(`${c}${r + 1}`).fill = fill(NAVY); });
+    ws.getRow(r).height = 30;
+    ws.getCell(`B${r}`).value = 'LIQUIDACIÓN DE HABERES';
+    ws.getCell(`B${r}`).font = { name: 'Calibri', bold: true, size: 18, color: { argb: 'FFFFFFFF' } };
+    ws.getCell(`B${r}`).alignment = { vertical: 'bottom', indent: 1 };
+    ws.mergeCells(`B${r}:C${r}`);
+    ws.getCell(`D${r}`).value = 'QUADRA';
+    ws.getCell(`D${r}`).font = { name: 'Calibri', bold: true, size: 14, color: { argb: 'FF9DB8F5' } };
+    ws.getCell(`D${r}`).alignment = { horizontal: 'right', vertical: 'bottom', indent: 1 };
+    r++;
+    ws.getRow(r).height = 20;
+    ws.getCell(`B${r}`).value = 'Código del Trabajo · Ley 213/93';
+    ws.getCell(`B${r}`).font = { name: 'Calibri', size: 10, color: { argb: 'FFB8C4D6' } };
+    ws.getCell(`B${r}`).alignment = { vertical: 'top', indent: 1 };
+    ws.mergeCells(`B${r}:C${r}`);
+    ws.getCell(`D${r}`).value = `Emitido el ${emisionLiq()}`;
+    ws.getCell(`D${r}`).font = { name: 'Calibri', size: 10, color: { argb: 'FFB8C4D6' } };
+    ws.getCell(`D${r}`).alignment = { horizontal: 'right', vertical: 'top', indent: 1 };
+    r++;
+    ['B', 'C', 'D'].forEach((c) => { ws.getCell(`${c}${r}`).fill = fill(ACCENT); });
+    ws.getRow(r).height = 4;
+    r += 2;
+
+    const tituloSeccion = (t) => {
+      ws.getCell(`B${r}`).value = t;
+      ws.getCell(`B${r}`).font = { name: 'Calibri', bold: true, size: 11, color: { argb: ACCENT } };
+      ancho(r);
+      ws.getCell(`B${r}`).border = { bottom: { style: 'medium', color: { argb: ACCENT } } };
+      ws.getRow(r).height = 20;
+      r++;
+    };
+
+    // Datos del empleado
+    tituloSeccion('DATOS DEL TRABAJADOR');
+    datosEmpleadoLiq(datos).forEach(([k, v], i) => {
+      const a = ws.getCell(`B${r}`);
+      const b = ws.getCell(`C${r}`);
+      a.value = k;
+      a.font = { name: 'Calibri', size: 10, color: { argb: MUTED } };
+      a.alignment = { indent: 1, vertical: 'middle' };
+      b.value = v;
+      b.font = { name: 'Calibri', size: 10, bold: i === 0, color: { argb: INK } };
+      b.alignment = { horizontal: 'left', vertical: 'middle' };
+      if (typeof v === 'number') b.numFmt = GS;
+      ws.mergeCells(`C${r}:D${r}`);
+      ['B', 'C', 'D'].forEach((c) => { ws.getCell(`${c}${r}`).border = { bottom: hair }; });
+      ws.getRow(r).height = 18;
+      r++;
+    });
+    r++;
+
+    // Tabla de conceptos
+    tituloSeccion('DETALLE DE LA LIQUIDACIÓN');
+    const head = ws.getRow(r);
+    [['B', 'Concepto'], ['C', 'Base de cálculo'], ['D', 'Monto']].forEach(([c, t]) => {
+      const cell = ws.getCell(`${c}${r}`);
+      cell.value = t;
+      cell.fill = fill(NAVY);
+      cell.font = { name: 'Calibri', bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
+      cell.alignment = { horizontal: c === 'D' ? 'right' : 'left', vertical: 'middle', indent: 1 };
+    });
+    head.height = 22;
+    r++;
+
+    const bloque = (titulo, items, totalLabel, total) => {
+      const t = ws.getCell(`B${r}`);
+      t.value = titulo;
+      t.font = { name: 'Calibri', bold: true, size: 10, color: { argb: NAVY } };
+      t.alignment = { indent: 1, vertical: 'middle' };
+      ancho(r);
+      t.fill = fill('FFE8EEF9');
+      ws.getRow(r).height = 18;
+      r++;
+      if (!items.length) {
+        ws.getCell(`B${r}`).value = 'Sin conceptos';
+        ws.getCell(`B${r}`).font = { name: 'Calibri', italic: true, size: 10, color: { argb: MUTED } };
+        ws.getCell(`B${r}`).alignment = { indent: 2 };
+        r++;
+      }
+      items.forEach((it, i) => {
+        const row = ws.getRow(r);
+        ws.getCell(`B${r}`).value = it.concepto;
+        ws.getCell(`C${r}`).value = it.detalle || '';
+        ws.getCell(`D${r}`).value = Number(it.monto) || 0;
+        ws.getCell(`B${r}`).font = { name: 'Calibri', size: 10, color: { argb: INK } };
+        ws.getCell(`C${r}`).font = { name: 'Calibri', size: 9, color: { argb: MUTED } };
+        ws.getCell(`D${r}`).font = { name: 'Calibri', size: 10, color: { argb: INK } };
+        ws.getCell(`B${r}`).alignment = { indent: 2, vertical: 'middle', wrapText: true };
+        ws.getCell(`C${r}`).alignment = { vertical: 'middle', wrapText: true };
+        ws.getCell(`D${r}`).alignment = { horizontal: 'right', vertical: 'middle', indent: 1 };
+        ws.getCell(`D${r}`).numFmt = GS;
+        const largo = Math.max(String(it.detalle || '').length / 60, String(it.concepto || '').length / 38);
+        row.height = Math.max(18, Math.ceil(largo) * 13 + 5);
+        ['B', 'C', 'D'].forEach((c) => {
+          const cell = ws.getCell(`${c}${r}`);
+          cell.border = { bottom: hair };
+          if (i % 2 === 1) cell.fill = fill(ZEBRA);
+        });
+        r++;
       });
-      const t = ws.addRow([totalLabel, '', Number(total) || 0]);
-      t.font = bold;
-      t.getCell(3).numFmt = gsFormat;
-      ws.addRow([]);
+      const tr = ws.getRow(r);
+      ws.getCell(`B${r}`).value = totalLabel;
+      ws.mergeCells(`B${r}:C${r}`);
+      ws.getCell(`D${r}`).value = Number(total) || 0;
+      ws.getCell(`D${r}`).numFmt = GS;
+      ['B', 'D'].forEach((c) => {
+        const cell = ws.getCell(`${c}${r}`);
+        cell.font = { name: 'Calibri', bold: true, size: 10, color: { argb: NAVY } };
+        cell.alignment = { horizontal: c === 'D' ? 'right' : 'left', vertical: 'middle', indent: 1 };
+      });
+      ['B', 'C', 'D'].forEach((c) => { ws.getCell(`${c}${r}`).border = { top: { style: 'thin', color: { argb: NAVY } } }; });
+      tr.height = 20;
+      r += 2;
     };
-    seccion('HABERES', haberes, 'TOTAL HABERES', datos.totalDevengado);
-    seccion('DESCUENTOS', descuentos, 'TOTAL DESCUENTOS', datos.totalDescuentos);
+    bloque('HABERES', haberes, 'Total haberes', datos.totalDevengado);
+    bloque('DESCUENTOS', descuentos, 'Total descuentos', datos.totalDescuentos);
 
-    const neto = ws.addRow(['NETO A COBRAR', '', Number(datos.neto) || 0]);
-    neto.eachCell((c) => {
-      c.font = { bold: true, size: 13, color: { argb: 'FF27AE60' } };
-      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF0FFF0' } };
+    // Neto
+    ['B', 'C', 'D'].forEach((c) => { ws.getCell(`${c}${r}`).fill = fill(NAVY); });
+    ws.getCell(`B${r}`).value = 'NETO A COBRAR';
+    ws.mergeCells(`B${r}:C${r}`);
+    ws.getCell(`D${r}`).value = Number(datos.neto) || 0;
+    ws.getCell(`D${r}`).numFmt = GS;
+    ['B', 'D'].forEach((c) => {
+      ws.getCell(`${c}${r}`).font = { name: 'Calibri', bold: true, size: 13, color: { argb: 'FFFFFFFF' } };
+      ws.getCell(`${c}${r}`).alignment = { horizontal: c === 'D' ? 'right' : 'left', vertical: 'middle', indent: 1 };
     });
-    neto.getCell(3).numFmt = gsFormat;
+    ws.getRow(r).height = 28;
+    r += 2;
 
-    ws.addRow([]);
-    ws.addRow(['MARCO LEGAL']).getCell(1).font = { ...bold, size: 10 };
-    LEYES_LIQ.forEach((ley) => {
-      ws.addRow([ley]).getCell(1).font = { size: 9, color: { argb: 'FF666666' } };
+    // Observaciones
+    const avisos = Array.isArray(datos.avisos) ? datos.avisos.filter(Boolean) : [];
+    const parrafo = (texto, font, altoLinea = 13, chars = 105) => {
+      ws.getCell(`B${r}`).value = texto;
+      ws.getCell(`B${r}`).font = font;
+      ws.getCell(`B${r}`).alignment = { wrapText: true, vertical: 'top', indent: 1 };
+      ancho(r);
+      ws.getRow(r).height = Math.max(altoLinea + 3, Math.ceil(String(texto).length / chars) * altoLinea + 3);
+      r++;
+    };
+    if (avisos.length) {
+      tituloSeccion('OBSERVACIONES');
+      avisos.forEach((a) => parrafo(`•  ${a}`, { name: 'Calibri', size: 9, color: { argb: 'FF8A5A00' } }));
+      r++;
+    }
+
+    // Firmas
+    ws.getRow(r).height = 34;
+    r++;
+    [['B', 'Firma del empleador'], ['D', 'Firma del trabajador']].forEach(([c, t]) => {
+      ws.getCell(`${c}${r}`).border = { top: { style: 'thin', color: { argb: INK } } };
+      ws.getCell(`${c}${r}`).value = t;
+      ws.getCell(`${c}${r}`).font = { name: 'Calibri', size: 9, color: { argb: MUTED } };
+      ws.getCell(`${c}${r}`).alignment = { horizontal: 'center' };
     });
+    r += 3;
+
+    tituloSeccion('MARCO LEGAL');
+    LEYES_LIQ.forEach((ley) => parrafo(`•  ${ley}`, { name: 'Calibri', size: 9, color: { argb: MUTED } }, 12));
+    r += 2;
+
+    // Aviso legal
+    ['B', 'C', 'D'].forEach((c) => { ws.getCell(`${c}${r}`).border = { top: hair }; });
+    parrafo(AVISO_LIQ, { name: 'Calibri', size: 7.5, italic: true, color: { argb: 'FF8B95A3' } }, 10, 150);
+
+    ws.pageSetup.printArea = `A1:E${r}`;
 
     res.setHeader('Content-Disposition', `attachment; filename=Liquidacion_${encodeURIComponent(datos.nombreEmpleado || 'empleado')}_${Date.now()}.xlsx`);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -910,85 +1068,229 @@ app.post('/api/liquidacion/pdf', verifyToken, async (req, res) => {
     const { PDFDocument, rgb, StandardFonts } = await import('pdf-lib');
 
     const pdfDoc = await PDFDocument.create();
-    const page = pdfDoc.addPage([595, 842]); // A4
-    const { width, height } = page.getSize();
-    const fontNormal = await pdfDoc.embedFont(StandardFonts.Helvetica);
-    const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    pdfDoc.setTitle(`Liquidación de haberes · ${datos.nombreEmpleado || ''}`);
+    pdfDoc.setCreator('Quadra');
+    pdfDoc.setProducer('Quadra');
+    const W = 595, H = 842; // A4
+    const fR = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const fB = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+    const fI = await pdfDoc.embedFont(StandardFonts.HelveticaOblique);
 
-    const margin = 40;
-    const lineHeight = 15;
-    let y = height - 50;
-    const ink = rgb(0.2, 0.2, 0.2);
-    const soft = rgb(0.45, 0.45, 0.45);
+    const M = 48;
+    const PIE = 78; // reservado para el aviso legal y la numeración
+    const C = {
+      navy: rgb(0.118, 0.165, 0.227),
+      accent: rgb(0.184, 0.435, 0.929),
+      accentSoft: rgb(0.91, 0.933, 0.976),
+      ink: rgb(0.122, 0.161, 0.216),
+      muted: rgb(0.42, 0.447, 0.502),
+      faint: rgb(0.545, 0.584, 0.639),
+      line: rgb(0.85, 0.87, 0.9),
+      zebra: rgb(0.965, 0.973, 0.984),
+      white: rgb(1, 1, 1),
+      headSub: rgb(0.72, 0.77, 0.84),
+      warnBg: rgb(1, 0.973, 0.91),
+      warn: rgb(0.54, 0.35, 0)
+    };
     // Helvetica estándar sólo codifica WinAnsi: el signo del guaraní no existe, se escribe "Gs.".
-    const gs = (n) => `Gs. ${Math.round(Number(n) || 0).toLocaleString('es-PY')}`;
-    const limpio = (t) => String(t ?? '').replace(/₲/g, 'Gs.').replace(/[−–]/g, '-').replace(/[^\x20-\xFF]/g, '');
-
-    const texto = (t, x, size = 10, font = fontNormal, color = ink) => page.drawText(limpio(t), { x, y, size, font, color });
-    const derecha = (t, size = 10, font = fontNormal, color = ink) => {
-      const w = font.widthOfTextAtSize(limpio(t), size);
-      page.drawText(limpio(t), { x: width - margin - w, y, size, font, color });
+    const limpio = (t) => String(t ?? '').replace(/₲/g, 'Gs.').replace(/[−–—]/g, '-').replace(/[·]/g, '·').replace(/[^\x20-\xFF]/g, '');
+    const gs = (n) => {
+      const v = Math.round(Number(n) || 0);
+      return `${v < 0 ? '-' : ''}Gs. ${Math.abs(v).toLocaleString('es-PY')}`;
     };
-    const linea = () => {
-      page.drawLine({ start: { x: margin, y }, end: { x: width - margin, y }, thickness: 0.5, color: rgb(0.8, 0.8, 0.8) });
-      y -= lineHeight;
-    };
-
-    texto('LIQUIDACIÓN DE HABERES', margin, 16, fontBold, rgb(0.18, 0.24, 0.31));
-    y -= lineHeight * 1.6;
-
-    [
-      ['Empleado', datos.nombreEmpleado],
-      ['Cédula', datos.cedula],
-      ['Cargo', datos.cargo || ''],
-      ['Modalidad', MODALIDAD_LIQ[datos.modalidad] || datos.modalidad || ''],
-      ['Período', datos.fechaIngreso && datos.fechaEgreso ? `${datos.fechaIngreso} al ${datos.fechaEgreso}` : ''],
-      ['Antigüedad', antiguedadTexto(datos.antiguedad)],
-      ['Salario mensual', datos.salarioMensual ? gs(datos.salarioMensual) : '']
-    ].filter(([, v]) => v).forEach(([k, v]) => {
-      texto(`${k}:`, margin, 10, fontBold);
-      texto(v, margin + 110, 10);
-      y -= lineHeight;
-    });
-
-    y -= 6;
-    linea();
-
-    const seccion = (titulo, items, totalLabel, total) => {
-      texto(titulo, margin, 12, fontBold);
-      y -= lineHeight * 1.2;
-      items.forEach((it) => {
-        texto(it.concepto, margin + 10, 10);
-        derecha(gs(it.monto));
-        if (it.detalle) {
-          y -= 11;
-          texto(it.detalle, margin + 10, 8, fontNormal, soft);
-        }
-        y -= lineHeight;
+    const ancho = (t, s, f) => f.widthOfTextAtSize(limpio(t), s);
+    const partir = (t, s, f, max) => {
+      const palabras = limpio(t).split(/\s+/).filter(Boolean);
+      const lineas = [];
+      let actual = '';
+      palabras.forEach((p) => {
+        const prueba = actual ? `${actual} ${p}` : p;
+        if (f.widthOfTextAtSize(prueba, s) > max && actual) { lineas.push(actual); actual = p; } else actual = prueba;
       });
-      if (!items.length) {
-        texto('Sin conceptos', margin + 10, 10, fontNormal, soft);
-        y -= lineHeight;
-      }
-      texto(totalLabel, margin, 11, fontBold);
-      derecha(gs(total), 11, fontBold);
-      y -= lineHeight * 1.2;
-      linea();
+      if (actual) lineas.push(actual);
+      return lineas.length ? lineas : [''];
     };
-    seccion('HABERES', haberes, 'TOTAL HABERES', datos.totalDevengado);
-    seccion('DESCUENTOS', descuentos, 'TOTAL DESCUENTOS', datos.totalDescuentos);
 
-    const verde = rgb(0.15, 0.6, 0.35);
-    texto('NETO A COBRAR', margin, 13, fontBold, verde);
-    derecha(gs(datos.neto), 13, fontBold, verde);
-    y -= lineHeight * 2;
-    linea();
+    const paginas = [];
+    let page, y;
+    const nuevaPagina = (primera) => {
+      page = pdfDoc.addPage([W, H]);
+      paginas.push(page);
+      if (primera) {
+        page.drawRectangle({ x: 0, y: H - 112, width: W, height: 112, color: C.navy });
+        page.drawRectangle({ x: 0, y: H - 116, width: W, height: 4, color: C.accent });
+        page.drawText('QUADRA', { x: M, y: H - 44, size: 10, font: fB, color: rgb(0.62, 0.72, 0.96) });
+        page.drawText(limpio('LIQUIDACIÓN DE HABERES'), { x: M, y: H - 74, size: 22, font: fB, color: C.white });
+        page.drawText(limpio('Código del Trabajo · Ley 213/93'), { x: M, y: H - 94, size: 9.5, font: fR, color: C.headSub });
+        const em = limpio(`Emitido el ${emisionLiq()}`);
+        page.drawText(em, { x: W - M - fR.widthOfTextAtSize(em, 9.5), y: H - 44, size: 9.5, font: fR, color: C.headSub });
+        const mod = limpio(MODALIDAD_LIQ[datos.modalidad] || datos.modalidad || '');
+        if (mod) {
+          const tw = fB.widthOfTextAtSize(mod.toUpperCase(), 8.5);
+          page.drawRectangle({ x: W - M - tw - 20, y: H - 98, width: tw + 20, height: 20, color: C.accent });
+          page.drawText(mod.toUpperCase(), { x: W - M - tw - 10, y: H - 91.5, size: 8.5, font: fB, color: C.white });
+        }
+        y = H - 142;
+      } else {
+        page.drawText(limpio('LIQUIDACIÓN DE HABERES'), { x: M, y: H - 40, size: 9, font: fB, color: C.navy });
+        const n = limpio(datos.nombreEmpleado || '');
+        page.drawText(n, { x: W - M - fR.widthOfTextAtSize(n, 9), y: H - 40, size: 9, font: fR, color: C.muted });
+        page.drawLine({ start: { x: M, y: H - 48 }, end: { x: W - M, y: H - 48 }, thickness: 1, color: C.accent });
+        y = H - 76;
+      }
+    };
+    const espacio = (alto) => { if (y - alto < PIE) nuevaPagina(false); };
+    const txt = (t, x, s = 10, f = fR, color = C.ink) => page.drawText(limpio(t), { x, y, size: s, font: f, color });
+    const der = (t, xDer, s = 10, f = fR, color = C.ink) => page.drawText(limpio(t), { x: xDer - ancho(t, s, f), y, size: s, font: f, color });
 
-    texto('MARCO LEGAL', margin, 10, fontBold);
-    y -= lineHeight;
-    LEYES_LIQ.forEach((ley) => {
-      texto(ley, margin + 10, 8, fontNormal, soft);
-      y -= lineHeight * 0.8;
+    const tituloSeccion = (t) => {
+      espacio(40);
+      txt(t, M, 9, fB, C.accent);
+      page.drawLine({ start: { x: M, y: y - 6 }, end: { x: W - M, y: y - 6 }, thickness: 1.2, color: C.accent });
+      y -= 22;
+    };
+
+    nuevaPagina(true);
+
+    // Datos del trabajador en tarjeta de dos columnas
+    tituloSeccion('DATOS DEL TRABAJADOR');
+    const campos = datosEmpleadoLiq(datos).filter(([k]) => k !== 'Motivo de egreso')
+      .map(([k, v]) => [k, typeof v === 'number' ? (v ? gs(v) : '—') : (v || '—')]);
+    const filas = Math.ceil(campos.length / 2);
+    const altoFila = 27;
+    const altoTarjeta = filas * altoFila + 12;
+    espacio(altoTarjeta);
+    page.drawRectangle({ x: M, y: y - altoTarjeta + 14, width: W - 2 * M, height: altoTarjeta, color: C.zebra, borderColor: C.line, borderWidth: 0.6 });
+    const colW = (W - 2 * M) / 2;
+    const y0 = y;
+    campos.forEach(([k, v], i) => {
+      const col = i % 2, fila = Math.floor(i / 2);
+      const x = M + 14 + col * colW;
+      y = y0 - fila * altoFila;
+      txt(k.toUpperCase(), x, 7, fB, C.muted);
+      y -= 12;
+      const valor = partir(v, 10.5, i === 0 ? fB : fR, colW - 28)[0];
+      txt(valor, x, 10.5, i === 0 ? fB : fR, C.ink);
+    });
+    y = y0 - altoTarjeta - 8;
+
+    // Tabla
+    tituloSeccion('DETALLE DE LA LIQUIDACIÓN');
+    const xConcepto = M + 10;
+    const xDetalle = M + 190;
+    const xMonto = W - M - 10;
+    const anchoDetalle = xMonto - 95 - xDetalle;
+    const cabecera = () => {
+      espacio(26);
+      page.drawRectangle({ x: M, y: y - 8, width: W - 2 * M, height: 22, color: C.navy });
+      txt('CONCEPTO', xConcepto, 8, fB, C.white);
+      txt('BASE DE CÁLCULO', xDetalle, 8, fB, C.white);
+      der('MONTO', xMonto, 8, fB, C.white);
+      y -= 26;
+    };
+    cabecera();
+
+    const bloque = (titulo, items, totalLabel, total) => {
+      espacio(44);
+      page.drawRectangle({ x: M, y: y - 6, width: W - 2 * M, height: 18, color: C.accentSoft });
+      txt(titulo, xConcepto, 8.5, fB, C.navy);
+      y -= 20;
+      if (!items.length) {
+        txt('Sin conceptos', xConcepto + 8, 9.5, fI, C.muted);
+        y -= 18;
+      }
+      items.forEach((it, i) => {
+        const lc = partir(it.concepto, 9.5, fR, xDetalle - xConcepto - 18);
+        const ld = it.detalle ? partir(it.detalle, 8, fR, anchoDetalle) : [];
+        const lineas = Math.max(lc.length, ld.length * 0.85);
+        const alto = Math.max(19, lineas * 11.5 + 8);
+        if (y - alto < PIE) { nuevaPagina(false); cabecera(); }
+        const top = y + 12;
+        if (i % 2 === 1) page.drawRectangle({ x: M, y: top - alto, width: W - 2 * M, height: alto, color: C.zebra });
+        const base = y;
+        lc.forEach((l, k) => { y = base - k * 11.5; txt(l, xConcepto + 8, 9.5, fR, C.ink); });
+        ld.forEach((l, k) => { y = base - k * 10; txt(l, xDetalle, 8, fR, C.muted); });
+        y = base;
+        der(gs(it.monto), xMonto, 9.5, fR, C.ink);
+        page.drawLine({ start: { x: M, y: top - alto }, end: { x: W - M, y: top - alto }, thickness: 0.4, color: C.line });
+        y = top - alto - 12;
+      });
+      espacio(26);
+      page.drawLine({ start: { x: M, y: y + 12 }, end: { x: W - M, y: y + 12 }, thickness: 0.9, color: C.navy });
+      y -= 4;
+      txt(totalLabel, xConcepto, 9.5, fB, C.navy);
+      der(gs(total), xMonto, 9.5, fB, C.navy);
+      y -= 26;
+    };
+    bloque('HABERES', haberes, 'Total haberes', datos.totalDevengado);
+    bloque('DESCUENTOS', descuentos, 'Total descuentos', datos.totalDescuentos);
+
+    // Neto
+    espacio(56);
+    page.drawRectangle({ x: M, y: y - 22, width: W - 2 * M, height: 42, color: C.navy });
+    page.drawRectangle({ x: M, y: y - 22, width: 5, height: 42, color: C.accent });
+    y -= 6;
+    txt('NETO A COBRAR', xConcepto + 8, 12, fB, C.white);
+    der(gs(datos.neto), xMonto, 15, fB, C.white);
+    y -= 40;
+
+    // Observaciones
+    const avisos = Array.isArray(datos.avisos) ? datos.avisos.filter(Boolean) : [];
+    if (avisos.length) {
+      tituloSeccion('OBSERVACIONES');
+      avisos.forEach((a) => {
+        const ls = partir(a, 8.5, fR, W - 2 * M - 34);
+        const alto = ls.length * 11 + 12;
+        espacio(alto + 6);
+        page.drawRectangle({ x: M, y: y - alto + 14, width: W - 2 * M, height: alto, color: C.warnBg });
+        page.drawRectangle({ x: M, y: y - alto + 14, width: 3, height: alto, color: rgb(0.9, 0.62, 0.1) });
+        y -= 1;
+        ls.forEach((l) => { txt(l, M + 16, 8.5, fR, C.warn); y -= 11; });
+        y -= 12;
+      });
+      y -= 6;
+    }
+
+    // Firmas
+    espacio(62);
+    y -= 34;
+    const firmaW = 190;
+    [[M, 'Firma del empleador'], [W - M - firmaW, 'Firma del trabajador']].forEach(([x, t]) => {
+      page.drawLine({ start: { x, y }, end: { x: x + firmaW, y }, thickness: 0.7, color: C.ink });
+      const tw = ancho(t, 8, fR);
+      page.drawText(limpio(t), { x: x + (firmaW - tw) / 2, y: y - 12, size: 8, font: fR, color: C.muted });
+    });
+    y -= 40;
+
+    // Marco legal en dos columnas, sin cortarse entre páginas
+    const colLey = (W - 2 * M - 16) / 2;
+    const leyes = LEYES_LIQ.map((ley) => partir(ley, 7.5, fR, colLey - 12));
+    const mitad = Math.ceil(leyes.length / 2);
+    const altoCol = (xs) => xs.reduce((t, ls) => t + ls.length * 9.5 + 2, 0);
+    espacio(30 + Math.max(altoCol(leyes.slice(0, mitad)), altoCol(leyes.slice(mitad))));
+    tituloSeccion('MARCO LEGAL');
+    const yLeyes = y;
+    let yFin = y;
+    [leyes.slice(0, mitad), leyes.slice(mitad)].forEach((col, c) => {
+      y = yLeyes;
+      const x = M + c * (colLey + 16);
+      col.forEach((ls) => {
+        page.drawCircle({ x: x + 3, y: y + 2.6, size: 1.3, color: C.accent });
+        ls.forEach((l) => { txt(l, x + 10, 7.5, fR, C.muted); y -= 9.5; });
+        y -= 2;
+      });
+      yFin = Math.min(yFin, y);
+    });
+    y = yFin;
+
+    // Pie en cada página: aviso legal en letra pequeña y numeración
+    const aviso = partir(AVISO_LIQ, 6.8, fI, W - 2 * M);
+    paginas.forEach((p, i) => {
+      p.drawLine({ start: { x: M, y: 58 }, end: { x: W - M, y: 58 }, thickness: 0.4, color: C.line });
+      aviso.forEach((l, k) => p.drawText(l, { x: M, y: 47 - k * 8.6, size: 6.8, font: fI, color: C.faint }));
+      const pg = `Página ${i + 1} de ${paginas.length}`;
+      p.drawText(limpio(pg), { x: W - M - fR.widthOfTextAtSize(limpio(pg), 7), y: 18, size: 7, font: fR, color: C.faint });
+      p.drawText('Generado con Quadra', { x: M, y: 18, size: 7, font: fB, color: C.faint });
     });
 
     const pdfBytes = await pdfDoc.save();
