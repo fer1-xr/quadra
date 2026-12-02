@@ -3,6 +3,7 @@ import { useCloudCollection } from '../../services/useCloudCollection'
 import { supabase } from '../../services/supabaseClient'
 import { armarPlan, nuevoId, analizarRuc, TIPOS, indiceTimbrados } from '../../services/contabilidad'
 import { cuentaDePersona } from '../../services/cuentasPorRuc'
+import { useResumenEstudio } from '../../services/resumenEstudio'
 
 const Ctx = createContext(null)
 export const useContable = () => useContext(Ctx)
@@ -71,7 +72,8 @@ const diferencias = (antes, despues) => {
  * y el registro guarda quién lo creó y quién lo modificó por última vez.
  */
 const usePorCliente = (kind, key, clienteId, registrar, usuario, usuarioNombre) => {
-  const [todos, setTodos, status] = useCloudCollection(kind, key)
+  // solo los registros de este contribuyente (no los de todo el estudio)
+  const [todos, setTodos, status] = useCloudCollection(kind, key, { clienteId })
   const ultimo = useRef(todos)
   ultimo.current = todos
   const items = useMemo(() => todos.filter((x) => String(x.clienteId) === clienteId), [todos, clienteId])
@@ -102,8 +104,7 @@ const usePorCliente = (kind, key, clienteId, registrar, usuario, usuarioNombre) 
     if (registrar && previo) registrar({ accion: 'baja', coleccion: kind, docId: id, ref: resumenDe(kind, previo), cambios: [] })
     setTodos((prev) => prev.filter((x) => x.id !== id))
   }
-  // `todos`: los de todos los clientes del estudio (para lo que se aprende entre clientes)
-  return { items, todos, guardar, eliminar, status }
+  return { items, guardar, eliminar, status }
 }
 
 /**
@@ -112,7 +113,7 @@ const usePorCliente = (kind, key, clienteId, registrar, usuario, usuarioNombre) 
  * las personas (RUC de clientes y proveedores) se comparten entre todos.
  * Cada cambio queda en la auditoría del contribuyente con el usuario que lo hizo.
  */
-export function ContableProvider({ contribuyente, onNavigate, children }) {
+export function ContableProvider({ contribuyente, onNavigate, conResumen = true, children }) {
   const clienteId = String(contribuyente.clienteId)
   const [usuario, setUsuario] = useState('Este equipo')
   const [usuarioNombre, setUsuarioNombre] = useState('')
@@ -170,6 +171,13 @@ export function ContableProvider({ contribuyente, onNavigate, children }) {
       })
     }
   }
+
+  // los demás contribuyentes del estudio, en versión liviana (timbrado, RUC, fecha…)
+  // (el tablero no lo necesita: conResumen={false})
+  const resumen = useResumenEstudio(clienteId, conResumen)
+  // `todos`: los de todos los clientes del estudio (para lo que se aprende entre clientes)
+  comprobantes.todos = useMemo(() => [...resumen.comprobantes, ...comprobantes.items], [resumen.comprobantes, comprobantes.items])
+  timbrados.todos = useMemo(() => [...resumen.timbrados, ...timbrados.items], [resumen.timbrados, timbrados.items])
 
   // quién emite cada timbrado, según lo cargado para todos los clientes
   const [clientes] = useCloudCollection('cliente', 'quadra_clientes')

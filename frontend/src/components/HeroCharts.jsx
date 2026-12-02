@@ -241,7 +241,7 @@ function Panel() {
 
 export default function HeroCharts({ contribuyente }) {
   return (
-    <ContableProvider key={`${contribuyente.clienteId}-${contribuyente.ejercicio}`} contribuyente={contribuyente}>
+    <ContableProvider key={`${contribuyente.clienteId}-${contribuyente.ejercicio}`} contribuyente={contribuyente} conResumen={false}>
       <Panel />
     </ContableProvider>
   )

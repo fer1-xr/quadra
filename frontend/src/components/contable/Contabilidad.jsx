@@ -1,5 +1,6 @@
 import React from 'react'
 import { ContableProvider, useContable } from './ContableContext'
+import ErrorBoundary from '../ErrorBoundary'
 import { soloIrp } from '../../services/irp'
 import RegistroFiscal from './Comprobantes'
 import AsientosManuales from './AsientosManuales'
@@ -162,7 +163,9 @@ function Vista({ vista }) {
 export default function Contabilidad({ vista, contribuyente, onNavigate }) {
   return (
     <ContableProvider contribuyente={contribuyente} onNavigate={onNavigate}>
-      <Vista vista={vista} />
+      <ErrorBoundary compacto resetKey={`${vista}-${contribuyente?.clienteId}`}>
+        <Vista vista={vista} />
+      </ErrorBoundary>
     </ContableProvider>
   )
 }
