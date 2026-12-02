@@ -7,6 +7,7 @@ import { planDe, usuariosDisponibles } from '../services/planes'
 import {
   listarMiembros, crearMiembro, actualizarMiembro, cambiarContrasenaMiembro, eliminarMiembro, contrasenaSugerida
 } from '../services/estudio'
+import { validarContrasena } from '../services/passwordPolicy'
 import '../styles/EquipoEstudio.css'
 
 const VACIO = { nombre: '', email: '', cargo: '', password: '', todos: true, clientes: [], contable: true }
@@ -271,7 +272,7 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
 
   const copiar = (texto) => navigator.clipboard?.writeText(texto).catch(() => {})
   const nombreDelEstudio = user?.estudio_nombre || user?.name || 'Tu estudio'
-  const formValido = form && form.nombre.trim() && (form.modo === 'editar' || (form.email.trim() && form.password.length >= 8)) && (form.todos || form.clientes.length)
+  const formValido = form && form.nombre.trim() && (form.modo === 'editar' || (form.email.trim() && !validarContrasena(form.password, form.email))) && (form.todos || form.clientes.length)
 
   return (
     <div className="q-equipo">
@@ -385,8 +386,8 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
                           <RefreshCw size={15} />
                         </button>
                       </span>
-                      <small className={`q-equipo__ayuda ${form.password.length < 8 ? 'is-err' : ''}`}>
-                        {form.password.length < 8 ? `Faltan ${8 - form.password.length} caracteres (mínimo 8).` : 'Puede cambiarla después desde Mi Cuenta.'}
+                      <small className={`q-equipo__ayuda ${validarContrasena(form.password, form.email) ? 'is-err' : ''}`}>
+                        {validarContrasena(form.password, form.email) || 'Puede cambiarla después desde Mi Cuenta.'}
                       </small>
                     </label>
                   )}
@@ -555,10 +556,12 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
               <input className="q-input q-mono" value={claveDe.password} onChange={(e) => setClaveDe((c) => ({ ...c, password: e.target.value }))} />
               <button type="button" className="q-btn q-btn--line" aria-label="Generar otra contraseña" onClick={() => setClaveDe((c) => ({ ...c, password: contrasenaSugerida() }))}><RefreshCw size={14} /></button>
             </div>
-            <p>La contraseña anterior deja de funcionar al guardar.</p>
+            {validarContrasena(claveDe.password, claveDe.miembro.email)
+              ? <p className="q-equipo__ayuda is-err">{validarContrasena(claveDe.password, claveDe.miembro.email)}</p>
+              : <p>La contraseña anterior deja de funcionar al guardar.</p>}
             <div className="q-equipo__fila q-equipo__acciones">
               <button type="button" className="q-btn q-btn--line" onClick={() => setClaveDe(null)} disabled={guardando}>Cancelar</button>
-              <button type="button" className="q-btn q-btn--primary" onClick={guardarClave} disabled={guardando || claveDe.password.length < 8}>
+              <button type="button" className="q-btn q-btn--primary" onClick={guardarClave} disabled={guardando || !!validarContrasena(claveDe.password, claveDe.miembro.email)}>
                 {guardando ? 'Guardando…' : 'Cambiar contraseña'}
               </button>
             </div>

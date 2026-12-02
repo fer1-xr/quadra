@@ -87,7 +87,12 @@ export const authService = {
       })
 
       if (error) {
-        throw new Error(error.message)
+        // Solo se muestran errores que no revelan si el email existe.
+        if (/rate|too many|seconds/i.test(error.message || '')) {
+          throw new Error('Hiciste varios pedidos seguidos. Esperá un minuto e intentá de nuevo.')
+        }
+        console.error('resetPasswordForEmail:', error)
+        return null
       }
 
       return data
@@ -106,6 +111,9 @@ export const authService = {
       if (error) {
         throw new Error(error.message)
       }
+
+      // Si alguien más tenía la sesión abierta en otro dispositivo, queda afuera.
+      await supabase.auth.signOut({ scope: 'others' }).catch(() => {})
 
       return data
     } catch (error) {

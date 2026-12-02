@@ -2,16 +2,7 @@ import React, { useState } from 'react'
 import { Eye, EyeOff, Mail, Lock, User, ArrowRight, Check } from 'lucide-react'
 import { authService } from '../services/authService'
 import AuthShell from './AuthShell'
-
-const PASSWORD_RULES = [
-  { label: '8+ caracteres', test: (p) => p.length >= 8 },
-  { label: 'Una minúscula', test: (p) => /[a-z]/.test(p) },
-  { label: 'Una mayúscula', test: (p) => /[A-Z]/.test(p) },
-  { label: 'Un número', test: (p) => /\d/.test(p) },
-  { label: 'Un símbolo (@$!%*?&)', test: (p) => /[@$!%*?&]/.test(p) }
-]
-
-const STRENGTH_LABELS = ['Muy débil', 'Muy débil', 'Débil', 'Regular', 'Fuerte', 'Muy fuerte']
+import { PASSWORD_RULES, STRENGTH_LABELS, fortaleza, validarContrasena } from '../services/passwordPolicy'
 
 function Register({ onRegister, onSwitchToLogin }) {
   const [name, setName] = useState('')
@@ -23,7 +14,7 @@ function Register({ onRegister, onSwitchToLogin }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const passwordStrength = PASSWORD_RULES.filter((rule) => rule.test(password)).length
+  const passwordStrength = fortaleza(password)
   const passwordsMismatch = confirmPassword.length > 0 && password !== confirmPassword
 
   const handleSubmit = async (e) => {
@@ -51,13 +42,9 @@ function Register({ onRegister, onSwitchToLogin }) {
       return
     }
 
-    if (!password) {
-      setError('La contraseña es requerida')
-      return
-    }
-
-    if (passwordStrength < PASSWORD_RULES.length) {
-      setError('La contraseña debe tener: 8+ caracteres, mayúsculas, minúsculas, números y símbolos especiales')
+    const errorClave = validarContrasena(password, email)
+    if (errorClave) {
+      setError(errorClave)
       return
     }
 

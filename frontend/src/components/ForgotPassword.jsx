@@ -179,7 +179,7 @@ function ForgotPassword({ onBackToLogin }) {
                       border: '1px solid #c3e6cb'
                     }}
                   >
-                    ✓ Se ha enviado un email de recuperación a {email}. Por favor revisa tu bandeja de entrada.
+                    ✓ Si ese email tiene una cuenta en Quadra, te enviamos un enlace para restablecer la contraseña. Revisá tu bandeja de entrada y la carpeta de spam; el enlace vence en 1 hora.
                   </div>
                 )}
 

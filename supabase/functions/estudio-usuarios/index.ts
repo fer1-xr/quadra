@@ -26,6 +26,21 @@ const falla = (error: string, status = 400) => json({ error }, status)
 
 const BAN_INDEFINIDO = '876000h' // 100 años
 
+// Misma regla que frontend/src/services/passwordPolicy.js
+const validarContrasena = (p: string, email = ''): string | null => {
+  if (/^\s|\s$/.test(p)) return 'La contraseña no puede empezar ni terminar con espacios.'
+  const faltan: string[] = []
+  if (p.length < 10) faltan.push('10+ caracteres')
+  if (!/[a-z]/.test(p)) faltan.push('una minúscula')
+  if (!/[A-Z]/.test(p)) faltan.push('una mayúscula')
+  if (!/\d/.test(p)) faltan.push('un número')
+  if (!/[^A-Za-z0-9\s]/.test(p)) faltan.push('un símbolo')
+  if (faltan.length) return `A la contraseña le falta: ${faltan.join(', ')}.`
+  const usuario = email.split('@')[0].toLowerCase()
+  if (usuario.length >= 4 && p.toLowerCase().includes(usuario)) return 'La contraseña no puede contener el email.'
+  return null
+}
+
 const limpiarClientes = (v: unknown): string[] | null => {
   if (v == null) return null
   if (!Array.isArray(v)) throw new Error('clientes debe ser una lista o null')
@@ -82,7 +97,8 @@ Deno.serve(async (req) => {
       const password = String(body.password || '')
       const nombre = String(body.nombre || '').trim()
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return falla('Email inválido.')
-      if (password.length < 8) return falla('La contraseña debe tener al menos 8 caracteres.')
+      const errorClave = validarContrasena(password, email)
+      if (errorClave) return falla(errorClave)
       if (!nombre) return falla('Falta el nombre del funcionario.')
       if (tope != null && (await contarActivos()) >= tope) {
         return falla(`Tu plan permite hasta ${tope} usuarios además del tuyo. Subí de plan para agregar más.`, 409)
@@ -153,7 +169,8 @@ Deno.serve(async (req) => {
 
     if (accion === 'contrasena') {
       const password = String(body.password || '')
-      if (password.length < 8) return falla('La contraseña debe tener al menos 8 caracteres.')
+      const errorClave = validarContrasena(password, String(miembro.email || ''))
+      if (errorClave) return falla(errorClave)
       const { error } = await admin.auth.admin.updateUserById(miembro.user_id, { password })
       if (error) throw error
       return json({ ok: true })

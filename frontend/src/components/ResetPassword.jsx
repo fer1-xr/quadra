@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react'
 import { Button, Input, Card, CardBody } from '@heroui/react'
 import { Eye, EyeOff } from 'lucide-react'
 import { authService } from '../services/authService'
+import { fortaleza, validarContrasena, PASSWORD_RULES } from '../services/passwordPolicy'
 import '../styles/Login.css'
 
 function ResetPassword({ token, onBackToLogin }) {
@@ -82,23 +83,10 @@ function ResetPassword({ token, onBackToLogin }) {
     return () => clearInterval(interval)
   }, [currentImageIndex])
 
-  const evaluatePasswordStrength = (pwd) => {
-    let strength = 0
-    if (!pwd) return 0
-
-    if (pwd.length >= 8) strength++
-    if (/[a-z]/.test(pwd)) strength++
-    if (/[A-Z]/.test(pwd)) strength++
-    if (/\d/.test(pwd)) strength++
-    if (/[@$!%*?&]/.test(pwd)) strength++
-
-    return strength
-  }
-
   const handlePasswordChange = (e) => {
     const pwd = e.target.value
     setNewPassword(pwd)
-    setPasswordStrength(evaluatePasswordStrength(pwd))
+    setPasswordStrength(fortaleza(pwd))
   }
 
   const getPasswordStrengthColor = () => {
@@ -127,8 +115,9 @@ function ResetPassword({ token, onBackToLogin }) {
       return
     }
 
-    if (passwordStrength < 5) {
-      setError('La contraseña debe tener: 8+ caracteres, mayúsculas, minúsculas, números y símbolos especiales')
+    const errorClave = validarContrasena(newPassword)
+    if (errorClave) {
+      setError(errorClave)
       return
     }
 
@@ -237,7 +226,7 @@ function ResetPassword({ token, onBackToLogin }) {
                         Fortaleza: {getPasswordStrengthText()}
                       </span>
                       <p style={{ color: '#666', fontSize: '11px', margin: '4px 0 0 0' }}>
-                        Debe tener: 8+ caracteres, mayúsculas, minúsculas, números y símbolos (@$!%*?&)
+                        Debe tener: {PASSWORD_RULES.map((r) => r.label.toLowerCase()).join(', ')}
                       </p>
                     </div>
                   )}

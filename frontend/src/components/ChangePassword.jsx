@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Button, Input, Spinner } from '@heroui/react'
 import { Lock, Eye, EyeOff } from 'lucide-react'
 import { supabase } from '../services/supabaseClient'
+import { PASSWORD_RULES, validarContrasena } from '../services/passwordPolicy'
 
 function ChangePassword({ onClose, onSuccess }) {
   const [currentPassword, setCurrentPassword] = useState('')
@@ -26,8 +27,10 @@ function ChangePassword({ onClose, onSuccess }) {
       return
     }
 
-    if (newPassword.length < 8) {
-      setError('La contraseña debe tener al menos 8 caracteres')
+    const { data: { user: actual } } = await supabase.auth.getUser()
+    const errorClave = validarContrasena(newPassword, actual?.email)
+    if (errorClave) {
+      setError(errorClave)
       return
     }
 
@@ -42,6 +45,7 @@ function ChangePassword({ onClose, onSuccess }) {
 
       const { error: updateError } = await supabase.auth.updateUser({ password: newPassword })
       if (updateError) throw new Error(updateError.message)
+      await supabase.auth.signOut({ scope: 'others' }).catch(() => {})
 
       const { data: { session } } = await supabase.auth.getSession()
       if (session?.access_token) localStorage.setItem('quaedra_token', session.access_token)
@@ -120,6 +124,16 @@ function ChangePassword({ onClose, onSuccess }) {
                 boxSizing: 'border-box'
               }}
             />
+            <ul style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', margin: '6px 0 0', padding: 0, listStyle: 'none', fontSize: '12px' }}>
+              {PASSWORD_RULES.map((r) => {
+                const ok = r.test(newPassword)
+                return (
+                  <li key={r.label} style={{ color: ok ? '#15803d' : '#6b7280' }}>
+                    {ok ? '✓' : '·'} {r.label}
+                  </li>
+                )
+              })}
+            </ul>
           </div>
 
           <div style={{ marginBottom: '20px' }}>
