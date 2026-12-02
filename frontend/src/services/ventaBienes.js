@@ -47,7 +47,7 @@ export const irpVenta = (precioSinIva, { costo = 0, gastos = 0, documentado = fa
 export const MINIMO_MUEBLES_IRP = 20000000
 
 /**
- * tipoBien: inmueble | vehiculo · tipoContribuyente: no-contribuyente | prestador-servicios | ire-simple | ire-general | playa-vehiculos
+ * tipoBien: inmueble | vehiculo · tipoContribuyente: no-contribuyente | prestador-servicios | ire-resimple | ire-simple | ire-general | playa-vehiculos
  * esActivoEmpresa: si | no (solo empresas) · estadoVehiculo: usado | nuevo | importado (primera venta de un usado importado)
  * usoCredito: el prestador usó el IVA de la compra · costo: compra o valor fiscal neto · otrasVentas: otros bienes muebles vendidos en el año
  */
@@ -62,10 +62,13 @@ export const ventaDeBien = (f) => {
   let proporcion = 0
   let tasa = 0
 
+  const ireSimple = f.tipoContribuyente === 'ire-simple'
   if (inmueble) {
-    if (enActivo) {
+    if (enActivo && ireSimple) {
+      normas.push('IRE Simple: la venta del inmueble va con factura exenta, sin IVA, y tributa IRP con retención del escribano (Ley 6380, art. 30; criterio de Cáceres & Schneider).')
+    } else if (enActivo) {
       proporcion = 0.3; tasa = 0.05
-      normas.push('El IVA es del 5 % sobre el 30 % del valor (Ley 6380, art. 85 num. 3 y art. 90 inc. b).')
+      normas.push('Factura con el 30 % gravado y el 70 % exento; el IVA es del 5 % sobre ese 30 % (Ley 6380, art. 85 num. 3 y art. 90 inc. b).')
     } else {
       normas.push('Sin IVA: la persona física solo es contribuyente por sus servicios, por alquilar inmuebles o por vender bienes del activo de su empresa (art. 82).')
       normas.push('Si vende inmuebles en forma habitual y organizada puede ser empresa unipersonal, y ahí sí corresponde IVA e IRE (art. 3).')
@@ -97,12 +100,14 @@ export const ventaDeBien = (f) => {
   if (proporcion === 0.3) fuentes.push(FUENTE.nt13)
 
   const iva = ivaParcial(f.monto, { proporcion, tasa, incluido: f.ivaIncluido !== false, metodo: f.metodoIva })
-  const debeFacturar = enActivo || (prestador && !inmueble)
+  // la unipersonal (IRE General o Simple) factura exento aunque el bien no esté en el activo
+  const debeFacturar = enActivo || empresa || (prestador && !inmueble)
   const modo = !debeFacturar ? (inmueble ? 'Escritura y retención del escribano' : 'Escritura, sin factura del vendedor')
-    : !tasa ? 'Factura exenta'
+    : !tasa ? (inmueble ? 'Factura exenta y retención del escribano' : 'Factura exenta')
       : proporcion === 1 ? 'Gravado al 10 % por el total' : `30 % gravado al ${tasa * 100} % y 70 % exento`
   if (!debeFacturar && inmueble) normas.push('Alcanza con la escritura y el comprobante de retención del escribano (criterio de consultoras; confirmalo con la escribanía).')
-  if (!debeFacturar && !inmueble) normas.push('Si compra una empresa y el vendedor no tiene RUC, el comprador documenta con autofactura.')
+  if (!debeFacturar && inmueble && prestador) normas.push('Como contribuyente de IVA o de IRP puede emitir una factura exenta, pero es opcional.')
+  if (!debeFacturar && !inmueble) normas.push('El vendedor no factura: el comprador documenta la compra con autofactura.')
 
   /* ── renta ── */
   let renta
@@ -129,6 +134,7 @@ export const ventaDeBien = (f) => {
     normas.push(inmueble
       ? 'El escribano retiene el 2,4 % del valor, que equivale al 30 % × 8 %. Si la ganancia real es menor, se calcula sobre ella.'
       : 'La venta de bienes muebles está exonerada si la suma del año no supera ₲ 20.000.000; si la supera, tributa completa (art. 56 num. 3).')
+    if (!inmueble && !exonerada && !debeFacturar) normas.push('Supera los ₲ 20.000.000: el vendedor debe inscribirse en IRP Ganancias de Capital (obligación 716) dentro de los 30 días.')
     normas.push('Si el bien se dedujo antes en el IRP, su costo no se puede restar (arts. 64 y 66).')
     if (f.tipoContribuyente === 'ire-simple' && inmueble) normas.push('En el IRE Simple, la venta de inmuebles del dueño de una unipersonal sigue las reglas del IRP (art. 30).')
   }

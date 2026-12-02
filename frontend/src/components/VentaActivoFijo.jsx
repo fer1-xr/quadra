@@ -241,7 +241,8 @@ const BIENES = [
 
 const REGIMENES = [
   { value: 'no-contribuyente', label: 'No contribuyente' },
-  { value: 'prestador-servicios', label: 'Prestador de servicios' },
+  { value: 'prestador-servicios', label: 'Contribuyente de IVA o IRP (persona física)' },
+  { value: 'ire-resimple', label: 'IRE Resimple' },
   { value: 'ire-simple', label: 'IRE Simple' },
   { value: 'ire-general', label: 'IRE General' },
   { value: 'playa-vehiculos', label: 'Playa de vehículos' }

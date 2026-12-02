@@ -67,6 +67,22 @@ caso('venta de bienes: quién paga IVA y qué renta genera', () => {
   igual(inm({ tipoContribuyente: 'no-contribuyente', costo: 140e6, documentado: false }).renta.monto, 3600000)
   igual(inm({ tipoContribuyente: 'ire-general', esActivoEmpresa: 'si', costo: 100e6 }).renta.monto, 4433498)
   igual(inm({ tipoContribuyente: 'ire-simple', esActivoEmpresa: 'si' }).renta.tasa, 8)
+  // Cáceres & Schneider: IRE Simple factura exento; unipersonal con el bien fuera del activo, factura exenta + IRP
+  const sim = inm({ tipoContribuyente: 'ire-simple', esActivoEmpresa: 'si' })
+  igual([sim.iva, sim.debeFacturar, sim.modo, sim.renta.monto], [0, true, 'Factura exenta y retención del escribano', 3600000])
+  const fuera = inm({ tipoContribuyente: 'ire-general', esActivoEmpresa: 'no' })
+  igual([fuera.iva, fuera.debeFacturar, fuera.renta.monto], [0, true, 3600000])
+  const pj = inm({ tipoContribuyente: 'ire-general', esActivoEmpresa: 'si' })
+  igual([pj.iva, pj.exenta + pj.gravada, pj.renta.impuesto], [2216749, 150e6, 'IRE General'])
+  igual([inm({ tipoContribuyente: 'ire-resimple' }).iva, inm({ tipoContribuyente: 'ire-resimple' }).debeFacturar, inm({ tipoContribuyente: 'ire-resimple' }).renta.monto], [0, false, 3600000])
+  igual(inm({ tipoContribuyente: 'prestador-servicios' }).renta.monto, 3600000)
+  // vehículos: unipersonal fuera del activo factura exento; Resimple, autofactura del comprador
+  const vf = v({ tipoContribuyente: 'ire-general', esActivoEmpresa: 'no' })
+  igual([vf.iva, vf.debeFacturar, vf.modo, vf.renta.monto], [0, true, 'Factura exenta', 1080000])
+  const rs = v({ tipoContribuyente: 'ire-resimple' })
+  igual([rs.iva, rs.debeFacturar, rs.renta.monto], [0, false, 1080000])
+  igual(v({ tipoContribuyente: 'ire-resimple', monto: 15e6 }).renta.exonerada, true)
+  igual(v({ tipoContribuyente: 'prestador-servicios', monto: 15e6, usoCredito: true }).renta.exonerada, true)
 })
 
 caso('liquidación: despido sin causa (julio y febrero 2026)', () => {
