@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { UserRound } from 'lucide-react'
 import PageHead, { Figures } from '../PageHead'
 import { useContable } from './ContableContext'
-import { Vacio, AccionesInforme } from './ui'
+import { Vacio, AccionesInforme, MontoInput } from './ui'
+import { calcularFormulario } from '../../services/formularios'
+import { liquidacionIre, CASILLAS_LIQUIDACION } from '../../services/liquidacionIre'
 import { gs } from '../../services/contabilidad'
 import { ejerciciosRG49, filasRG49, sumasYSaldos, periodoDe } from '../../services/balances'
 import { filasAnexo3, filasAnexo4, filasAnexo6, COLUMNAS_ANEXO4, COLUMNAS_ANEXO6 } from '../../services/anexosRG49'
@@ -199,6 +201,128 @@ function TablaAnexo({ filas, anios, titulo }) {
   )
 }
 
+/* ── liquidación del IRE integrada al balance ───────────────── */
+
+// mismos id que la pantalla del Formulario 500: lo que se corrige acá vale para la declaración
+const ID_F500 = (cliente, anio) => `f500-${cliente}-${anio}`
+const ID_LIQ = (cliente, anio) => `fliq-${cliente}-${anio}`
+const SIN_CASILLAS = {}
+const SIN_SOCIOS = []
+
+/**
+ * Liquidación del IRE del ejercicio con el Formulario 500 de Quadra. Las casillas que se
+ * corrigen acá se guardan en el F500 de ese año; los socios, en un registro aparte.
+ */
+function useLiquidacion(L, ej, activa) {
+  const { formularios, comprobantes, plan, contribuyente } = L
+  const periodo = String(ej.anio)
+  const idF500 = ID_F500(contribuyente.clienteId, periodo)
+  const idLiq = ID_LIQ(contribuyente.clienteId, periodo)
+  const regF500 = formularios.items.find((r) => r.id === idF500)
+  const regLiq = formularios.items.find((r) => r.id === idLiq)
+  const [casillas, setCasillas] = useState(SIN_CASILLAS)
+  const [socios, setSocios] = useState(SIN_SOCIOS)
+  const cargando = formularios.status === 'loading' || comprobantes.status === 'loading'
+  useEffect(() => { setCasillas(regF500?.casillas || SIN_CASILLAS) }, [idF500, cargando]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSocios(regLiq?.socios || SIN_SOCIOS) }, [idLiq, cargando]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const manual = useMemo(() => {
+    const out = {}
+    formularios.items.forEach((r) => { if (r.formulario === '500') out[r.periodo] = r.casillas || {} })
+    out[periodo] = casillas
+    return out
+  }, [formularios.items, periodo, casillas])
+  const f500 = useMemo(() => (activa && !cargando
+    ? calcularFormulario('ct-form-500', { docs: comprobantes.items, ejercicio: ej.anio, impuestos: contribuyente.impuestos || [], manual, plan })
+    : null), [activa, cargando, comprobantes.items, ej.anio, contribuyente.impuestos, manual, plan])
+  const liq = useMemo(() => (f500 ? liquidacionIre({ f500, ej, socios }) : null), [f500, ej, socios])
+
+  const guardarCasillas = () => {
+    const limpio = Object.fromEntries(Object.entries(casillas).filter(([, v]) => v !== '' && v != null))
+    if (JSON.stringify(limpio) === JSON.stringify(regF500?.casillas || SIN_CASILLAS)) return
+    formularios.guardar({ ...regF500, id: idF500, formulario: '500', periodo, casillas: limpio })
+  }
+  const guardarSocios = (lista = socios) => {
+    const limpio = lista.filter((s) => String(s.nombre || '').trim() || Number(s.porcentaje))
+    if (JSON.stringify(limpio) === JSON.stringify(regLiq?.socios || SIN_SOCIOS)) return
+    formularios.guardar({ ...regLiq, id: idLiq, formulario: 'liq', periodo, casillas: {}, socios: limpio })
+  }
+  return { liq, f500, casillas, setCasillas, socios, setSocios, guardarCasillas, guardarSocios }
+}
+
+const CLASE_LIQ = { subtotal: 'is-negrita bal-fila--sub', total: 'ct-total', info: 'bal-fila--info' }
+const pctTexto = (p) => `${(p * 100).toLocaleString('es-PY', { maximumFractionDigits: 2 })} %`
+
+function LiquidacionIre({ Q, anio, contribuyente }) {
+  const { liq, f500, casillas, setCasillas, socios, setSocios, guardarCasillas, guardarSocios } = Q
+  if (!liq) return <div className="q-card ct-card"><p className="ct-hint">Calculando la liquidación…</p></div>
+  const general = (contribuyente.impuestos || []).includes('ire_general')
+  const cambiarSocio = (i, campo, valor) => setSocios((xs) => xs.map((s, k) => (k === i ? { ...s, [campo]: valor } : s)))
+  const quitarSocio = (i) => { const lista = socios.filter((_, k) => k !== i); setSocios(lista); guardarSocios(lista) }
+  const sumaPct = socios.reduce((s, x) => s + (Number(x.porcentaje) || 0), 0)
+  const filas = (titulo, lista, ref = (f) => f.ref) => (
+    <>
+      <tr className="bal-fila--grupo"><td colSpan={3}>{titulo}</td></tr>
+      {lista.map((f) => (
+        <tr key={f.id} className={CLASE_LIQ[f.tipo] || ''}>
+          <td className="ct-mono bal-liq__ref">{ref(f)}</td>
+          <td>{f.texto}</td>
+          <td className={`ct-num ${neg(f.valor)}`}>{gs(f.valor)}</td>
+        </tr>
+      ))}
+    </>
+  )
+  return (
+    <section className="q-card ct-card bal-liq" aria-label="Liquidación del IRE">
+      <h3 className="inf-card__titulo">Liquidación del IRE y destino del resultado · {anio}</h3>
+      <p className="ct-hint">
+        Sale del Formulario 500 que arma Quadra con los libros del ejercicio. Lo que corrijas acá queda guardado en el Formulario 500 de {anio}.
+        {!general && ' El cliente no tiene IRE General en su ficha: revisá si corresponde esta liquidación.'}
+      </p>
+      <div className="bal-liq__campos">
+        {CASILLAS_LIQUIDACION.map(({ casilla, rotulo, ayuda }) => (
+          <label key={casilla} className="bal-firma__campo" title={ayuda}>
+            <span className="q-label">{rotulo} <span className="bal-liq__cas">c. {casilla}</span></span>
+            <MontoInput
+              value={casillas[casilla] ?? ''}
+              placeholder={casilla === 111 || casilla === 74 ? gs(f500?.[casilla] || 0) : '0'}
+              onChange={(v) => setCasillas((c) => ({ ...c, [casilla]: v }))}
+              onBlur={guardarCasillas} />
+          </label>
+        ))}
+      </div>
+      <div className="bal-liq__socios">
+        <span className="q-label">Socios o accionistas (reparto del resultado)</span>
+        {socios.map((s, i) => (
+          <div key={i} className="bal-liq__socio">
+            <input className="q-input" value={s.nombre || ''} placeholder={`Socio ${i + 1}`} aria-label={`Nombre del socio ${i + 1}`}
+              onChange={(e) => cambiarSocio(i, 'nombre', e.target.value)} onBlur={() => guardarSocios()} />
+            <input className="q-input q-input--num bal-liq__pct" inputMode="decimal" value={s.porcentaje ?? ''} placeholder="%" aria-label={`Porcentaje del socio ${i + 1}`}
+              onChange={(e) => cambiarSocio(i, 'porcentaje', e.target.value.replace(',', '.').replace(/[^\d.]/g, ''))} onBlur={() => guardarSocios()} />
+            <span className="bal-liq__signo">%</span>
+            <button type="button" className="q-btn q-btn--line" onClick={() => quitarSocio(i)} aria-label={`Quitar socio ${i + 1}`}>Quitar</button>
+          </div>
+        ))}
+        <div className="bal-liq__socio">
+          <button type="button" className="q-btn q-btn--line" onClick={() => setSocios((xs) => [...xs, { nombre: '', porcentaje: xs.length ? '' : 100 }])}>Agregar socio</button>
+          {socios.length > 0 && <span className={`ct-hint ${Math.abs(sumaPct - 100) < 0.001 ? '' : 'is-warn'}`}>Suman {sumaPct.toLocaleString('es-PY')} %</span>}
+        </div>
+      </div>
+      <div className="ct-tabla-wrap">
+        <table className="q-table ct-tabla bal-anexo">
+          <thead><tr><th>Ref.</th><th>Concepto</th><th className="ct-der">Importe {anio}</th></tr></thead>
+          <tbody>
+            {filas(`Liquidación del Impuesto a la Renta Empresarial · ejercicio ${anio}`, liq.liquidacion)}
+            {filas('Destino del resultado', liq.destino)}
+            {liq.distribucion.length > 0 && filas('Distribución entre socios o accionistas', liq.distribucion, (f) => pctTexto(f.pct))}
+          </tbody>
+        </table>
+      </div>
+      {liq.avisos.map((a) => <p key={a} className="bal-aviso" role="note">{a}</p>)}
+    </section>
+  )
+}
+
 const ANIOS_MAX = 12
 
 /**
@@ -218,8 +342,11 @@ export function BalanceRG49({ multi = false }) {
   const act = L.ejercicios[0]
   const dif = Math.round((act.tot.get('01') || 0) - (act.tot.get('02') || 0) - (act.tot.get('03') || 0))
   const conDatos = L.ejercicios.filter((e) => !e.vacio).map((e) => e.anio)
-  const nombre = `${varios ? `Balance 49-14 Anexos 1 y 2 ${anios.length} años` : 'Balance 49-14 Anexos 1 y 2'} ${contribuyente.ruc || ''} ${ejercicio}`
-  const datos = { nombre, mapa: L.mapa, ejercicios: L.ejercicios, filasBalance: balance, filasResultados: resultados, contribuyente, firmantes: F.firmantes }
+  const [integrar, setIntegrar] = useState(() => localStorage.getItem('quadra_bal_liquidacion') === '1')
+  const alternarIntegrar = (v) => { setIntegrar(v); localStorage.setItem('quadra_bal_liquidacion', v ? '1' : '0') }
+  const Q = useLiquidacion(L, act, integrar)
+  const nombre = `${varios ? `Balance 49-14 Anexos 1 y 2 ${anios.length} años` : 'Balance 49-14 Anexos 1 y 2'}${integrar ? ' con liquidación IRE' : ''} ${contribuyente.ruc || ''} ${ejercicio}`
+  const datos = { nombre, mapa: L.mapa, ejercicios: L.ejercicios, filasBalance: balance, filasResultados: resultados, contribuyente, firmantes: F.firmantes, liquidacion: integrar ? Q.liq : null }
 
   return (
     <div className="q-sheet q-sheet--wide ct-sheet bal-liso">
@@ -254,12 +381,17 @@ export function BalanceRG49({ multi = false }) {
             </label>
             {!varios && !act.cerrado && <p className="bal-aviso" role="note">Falta el cierre para el ejercicio ({ejercicio}).</p>}
             {varios && <p className="ct-hint">Con datos: {conDatos.length ? conDatos.slice().reverse().join(', ') : 'ningún ejercicio'}.</p>}
+            <label className="bal-check">
+              <input type="checkbox" checked={integrar} onChange={(e) => alternarIntegrar(e.target.checked)} />
+              <span>Integrar cálculo de liquidación</span>
+            </label>
             <div className="ct-toolbar__end">
-              <AccionesInforme onPdf={() => pdfAnexos12(datos)} onExcel={() => excelAnexos(datos)} onImprimir={() => window.print()} />
+              <AccionesInforme disabled={integrar && !Q.liq} onPdf={() => pdfAnexos12(datos)} onExcel={() => excelAnexos(datos)} onImprimir={() => window.print()} />
             </div>
           </div>
           <TablaAnexo titulo="Anexo Nº 1 · Balance General" filas={balance} anios={anios} />
           <TablaAnexo titulo="Anexo Nº 2 · Estado de Resultados" filas={resultados} anios={anios} />
+          {integrar && <LiquidacionIre Q={Q} anio={ejercicio} contribuyente={contribuyente} />}
         </>
       )}
     </div>

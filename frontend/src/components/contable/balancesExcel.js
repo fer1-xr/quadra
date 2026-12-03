@@ -23,8 +23,8 @@ const redondo = (v) => Math.round(Number(v) || 0)
 
 /* ── piezas de hoja ─────────────────────────────────────────── */
 
-const estilo = (c, { size = 8, bold = false, color = XL.tinta, fill, borde, h, v = 'middle', wrap = false, indent, numFmt } = {}) => {
-  c.font = { name: 'Arial', size, bold, color: { argb: color } }
+const estilo = (c, { size = 8, bold = false, italic = false, color = XL.tinta, fill, borde, h, v = 'middle', wrap = false, indent, numFmt } = {}) => {
+  c.font = { name: 'Times New Roman', size, bold, italic, color: { argb: color } }
   if (fill) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fill } }
   if (borde) c.border = borde === true ? XL.bordes : borde
   c.alignment = { vertical: v, wrapText: wrap, ...(h ? { horizontal: h } : {}), ...(indent ? { indent } : {}) }
@@ -191,46 +191,201 @@ export async function excelSumasSaldos({ ss, contribuyente, anio, firmantes }) {
   await descargarLibro(wb, `Balance impositivo ${contribuyente.ruc || ''} ${anio}`)
 }
 
-/* ── Anexos 1 y 2 ───────────────────────────────────────────── */
+/* ── Anexos 1 y 2: el mismo diseño que el PDF ───────────────── */
+
+/*
+ * La hoja se arma sobre una rejilla en milímetros con las medidas del PDF
+ * (A4, márgenes de 14 mm): los recuadros 1 a 5 con su separación, la tabla con
+ * las mismas proporciones de columnas y las firmas centradas. Cada elemento
+ * ocupa las columnas que caen entre sus bordes (celdas combinadas).
+ */
+const MM_POR_ANCHO = 1.9
+const SEP = 4
+const LETRA = 'Times New Roman'
+const LINEA_FILA = { style: 'thin', color: { argb: 'FFDCE5F0' } }
+const FILETE = { style: 'thin', color: { argb: XL.tinta } }
+const FILETE_GRUESO = { style: 'medium', color: { argb: XL.tinta } }
+const ROJO = 'FFD9534F'
+const NUM12 = '#,##0;[Red]\-#,##0;0'
+
+/** cortes en mm → columnas de Excel; rango(x0, x1) = [primera, última] */
+function rejilla(W, cortes) {
+  const xs = [...new Set([0, W, ...cortes.map((c) => Math.round(c * 10) / 10)])].filter((x) => x >= 0 && x <= W).sort((a, b) => a - b)
+  const limpios = []
+  xs.forEach((x) => {
+    const ult = limpios[limpios.length - 1]
+    if (ult === undefined || x - ult >= 1.5) limpios.push(x)
+    else if (x === W && limpios.length > 1) limpios[limpios.length - 1] = W
+  })
+  const cerca = (x) => limpios.reduce((mejor, v, i) => (Math.abs(v - x) < Math.abs(limpios[mejor] - x) ? i : mejor), 0)
+  return {
+    n: limpios.length - 1,
+    anchos: limpios.slice(1).map((x, i) => (x - limpios[i]) / MM_POR_ANCHO),
+    rango: (x0, x1) => { const a = cerca(x0) + 1; return [a, Math.max(a, cerca(x1))] }
+  }
+}
+
+const listaFirmas = (f = {}) => [
+  { nombre: f.representante, rol: 'Representante legal' },
+  { nombre: f.contador, rol: `Contador/a${f.contadorRuc ? ` · RUC ${f.contadorRuc}` : ''}` },
+  ...(f.auditor ? [{ nombre: f.auditor, rol: `Auditor/a${f.auditorRuc ? ` · RUC ${f.auditorRuc}` : ''}` }] : [])
+]
+
+/** posiciones (mm) de los recuadros, de las columnas de la tabla y de las firmas */
+function geometria({ horizontal, pesos, firmantes }) {
+  const W = (horizontal ? 297 : 210) - 28
+  const w1 = W * 0.6
+  const caja1 = [0, (w1 * 3) / 4.15, w1]
+  const caja2 = [w1 + SEP, (w1 + SEP + W) / 2, W]
+  const w3 = (W - SEP * 2) / 3
+  const conRuc = (x0) => [x0, x0 + (w3 * 1.7) / 2.7, x0 + w3]
+  const caja3 = [0, w3]
+  const caja4 = conRuc(w3 + SEP)
+  const caja5 = conRuc(2 * (w3 + SEP))
+  const suma = pesos.reduce((s, p) => s + p, 0)
+  const cuerpo = [0]
+  pesos.forEach((p) => cuerpo.push(cuerpo[cuerpo.length - 1] + (p / suma) * W))
+  const lista = listaFirmas(firmantes)
+  const wf = W / lista.length
+  const firmas = lista.map((f, i) => {
+    const cx = wf * i + wf / 2
+    const h = Math.min(30, wf / 2 - 6)
+    return { ...f, x: [cx - h, cx + h] }
+  })
+  const R = rejilla(W, [...caja1, ...caja2, ...caja3, ...caja4, ...caja5, ...cuerpo, ...firmas.flatMap((f) => f.x)])
+  const columna = (i) => R.rango(cuerpo[i], cuerpo[i + 1])
+  return { W, R, caja1, caja2, caja3, caja4, caja5, firmas, columna, n: R.n }
+}
+
+const fecha = () => new Date().toLocaleDateString('es-PY')
+
+const hojaComoPdf = (wb, nombre, G, { horizontal, pie: textoPie, alto }) => {
+  const ws = wb.addWorksheet(nombre, {
+    pageSetup: {
+      paperSize: 9, orientation: horizontal ? 'landscape' : 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: alto ? 1 : 0, horizontalCentered: true,
+      margins: { left: 0.55, right: 0.55, top: 0.39, bottom: 0.6, header: 0.2, footer: 0.3 }
+    },
+    views: [{ showGridLines: false }]
+  })
+  const txt = String(textoPie).replace(/&/g, '&&')
+  ws.headerFooter = { oddFooter: `&L&"${LETRA},Italic"&8&K6B7A90${txt} · Emitido el ${fecha()} con Quadra&R&"${LETRA},Italic"&8&K6B7A90Página &P de &N` }
+  ws.columns = G.R.anchos.map((width) => ({ width }))
+  return ws
+}
+
+/** fila con un filete (línea) a lo ancho, en el borde de abajo */
+const filete = (ws, r, n, borde, alto) => {
+  for (let k = 1; k <= n; k++) ws.getCell(r, k).border = { bottom: borde }
+  ws.getRow(r).height = alto
+}
 
 /**
- * Cuerpo del anexo: código en A, rubro en B:F y un año por columna desde G.
- * Devuelve Map(código → fila) para referenciar el resultado desde la otra hoja.
+ * Título y recuadros 1 a 5 como en el PDF. Devuelve la primera fila libre.
+ * periodos: [{ desde, hasta }]; sinFirmantes: solo los recuadros 1 y 2.
  */
-function cuerpo12(ws, r0, { filas, ejercicios, refResultado, estado }) {
-  const filaDe = new Map()
-  let r = r0
-  filas.forEach((f) => { if (f.tipo === 'rubro') filaDe.set(f.codigo, r); r++ })
-  r = r0
-  const n = 6 + ejercicios.length
-  filas.forEach((f) => {
-    if (f.tipo === 'texto') celda(ws, r, 2, f.texto, { bold: true, color: XL.tinta2 }, 6)
-    else if (f.tipo === 'rubro') {
-      const total = f.codigo === '20' || (estado === 'balance' && ['01', '02', '03'].includes(f.codigo))
-      const fondo = total ? XL.cabecera : f.nivel === 1 ? XL.grupo : undefined
-      const borde = total ? XL.bordeTotal : undefined
-      celda(ws, r, 1, f.codigo, { bold: f.negrita, fill: fondo, borde, numFmt: '@' })
-      celda(ws, r, 2, f.nombre, { bold: f.negrita, fill: fondo, borde, indent: Math.max(0, f.nivel - 1) }, 6)
-      ejercicios.forEach((ej, i) => {
-        const L = col(7 + i)
-        const valor = redondo(f.valores[i])
-        const directo = redondo(ej.directo.get(f.codigo))
-        let v = valor
-        if (f.calculado) {
-          v = { formula: SUBTOTALES[f.codigo].map(([s, cod], k) => `${k === 0 && s === '+' ? '' : s}${L}${filaDe.get(cod)}`).join(''), result: valor }
-        } else if (f.codigo === '03.03.02' && refResultado) {
-          v = { formula: `${directo ? `${directo}+` : ''}'${refResultado.hoja}'!${L}${refResultado.fila}`, result: valor }
-        } else if (f.hijos.length) {
-          const suma = `SUM(${f.hijos.map((h) => `${L}${filaDe.get(h)}`).join(',')})`
-          v = { formula: directo ? `${suma}+${directo}` : suma, result: valor }
-        }
-        celda(ws, r, 7 + i, v, { bold: f.negrita, fill: fondo, borde, numFmt: NUM, h: 'right' })
-      })
-    }
-    ws.getRow(r).height = f.tipo === 'blanco' ? 6 : 12.5
+function cabeceraComoPdf(ws, G, { anexo, titulo, aviso, contribuyente, firmantes = {}, periodos, sinFirmantes }) {
+  const { n } = G
+  const at = (x0, x1) => G.R.rango(x0, x1)
+  filete(ws, 1, n, FILETE_GRUESO, 4)
+  filete(ws, 2, n, FILETE, 2.4)
+  celda(ws, 3, 1, anexo.toUpperCase(), { size: 9, bold: true, color: XL.tinta3, h: 'center', v: 'bottom' }, n)
+  ws.getRow(3).height = 15
+  celda(ws, 4, 1, titulo.toUpperCase(), { size: 15, bold: true, h: 'center' }, n)
+  ws.getRow(4).height = 21
+  let r = 5
+  if (aviso) {
+    ws.getRow(r).height = 3
     r++
+    celda(ws, r, 1, aviso, { size: 8.5, bold: true, color: XL.avisoTexto, fill: XL.aviso, h: 'center' }, n)
+    ws.getRow(r).height = 17
+    r++
+  }
+  ws.getRow(r).height = 4
+  r++
+  const rotulo = (rr, [x0, x1], t) => { const [a, b] = at(x0, x1); celda(ws, rr, a, t.toUpperCase(), { size: 7, bold: true, color: XL.tinta3, v: 'bottom' }, b) }
+  const cab = (rr, x0, x1, t) => { const [a, b] = at(x0, x1); celda(ws, rr, a, t.toUpperCase(), { size: 6.6, bold: true, color: XL.tinta2, fill: XL.cabecera, borde: true, h: 'center' }, b) }
+  const val = (rr, x0, x1, t, hasta = rr) => { const [a, b] = at(x0, x1); celda(ws, rr, a, t, { size: 8.6, borde: true, h: 'center' }, b, hasta) }
+  const pers = periodos.length ? periodos : [{ desde: '', hasta: '' }]
+  const { caja1: c1, caja2: c2 } = G
+  rotulo(r, [c1[0], c1[2]], '1 - Identificación del contribuyente')
+  rotulo(r, [c2[0], c2[2]], '2 - Ejercicio fiscal')
+  ws.getRow(r).height = 11
+  r++
+  cab(r, c1[0], c1[1], 'Razón social o nombres y apellidos')
+  cab(r, c1[1], c1[2], 'Identificador RUC')
+  cab(r, c2[0], c2[1], 'Desde')
+  cab(r, c2[1], c2[2], 'Hasta')
+  ws.getRow(r).height = 13
+  r++
+  val(r, c1[0], c1[1], contribuyente.razonSocial || '', r + pers.length - 1)
+  val(r, c1[1], c1[2], contribuyente.ruc || '', r + pers.length - 1)
+  pers.forEach((p, k) => { val(r + k, c2[0], c2[1], p.desde); val(r + k, c2[1], c2[2], p.hasta); ws.getRow(r + k).height = 17 })
+  r += pers.length
+  ws.getRow(r).height = 5
+  r++
+  if (!sinFirmantes) {
+    const { caja3: c3, caja4: c4, caja5: c5 } = G
+    const f = firmantes || {}
+    rotulo(r, [c3[0], c3[1]], '3 - Representante legal')
+    rotulo(r, [c4[0], c4[2]], '4 - Identificación del contador')
+    rotulo(r, [c5[0], c5[2]], '5 - Identificación del auditor')
+    ws.getRow(r).height = 11
+    r++
+    cab(r, c3[0], c3[1], 'Apellidos / nombres')
+    cab(r, c4[0], c4[1], 'Apellidos / nombres'); cab(r, c4[1], c4[2], 'RUC')
+    cab(r, c5[0], c5[1], 'Apellidos / nombres'); cab(r, c5[1], c5[2], 'RUC')
+    ws.getRow(r).height = 13
+    r++
+    val(r, c3[0], c3[1], f.representante || '')
+    val(r, c4[0], c4[1], f.contador || ''); val(r, c4[1], c4[2], f.contadorRuc || '')
+    val(r, c5[0], c5[1], f.auditor || ''); val(r, c5[1], c5[2], f.auditorRuc || '')
+    ws.getRow(r).height = 17
+    r++
+    ws.getRow(r).height = 5
+    r++
+  }
+  filete(ws, r, n, FILETE, 3)
+  filete(ws, r + 1, n, FILETE_GRUESO, 2.4)
+  ws.getRow(r + 2).height = 10
+  return r + 3
+}
+
+/** encabezado de la tabla: [{ t, i (columna de la geometría), der }] */
+function titulosComoPdf(ws, G, r, items) {
+  items.forEach(({ t, i, der }) => {
+    const [a, b] = G.columna(i)
+    celda(ws, r, a, t.toUpperCase(), { size: 7.6, bold: true, fill: XL.cabecera, h: der ? 'right' : 'left' }, b)
   })
-  return { filaDe, siguiente: r, n }
+  for (let k = 1; k <= G.n; k++) {
+    const c = ws.getCell(r, k)
+    c.border = { top: FILETE, bottom: XL.doble }
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: XL.cabecera } }
+  }
+  ws.getRow(r).height = 18
+}
+
+/** estilo de una fila del cuerpo: fondo, negrita, líneas */
+function filaComoPdf(ws, G, r, { fondo, total, alto = 15.5 }) {
+  for (let k = 1; k <= G.n; k++) {
+    const c = ws.getCell(r, k)
+    if (fondo) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fondo } }
+    c.border = total ? { top: FILETE, bottom: XL.doble } : { bottom: LINEA_FILA }
+  }
+  ws.getRow(r).height = alto
+}
+
+/** firmas como en el PDF: línea de 60 mm centrada, nombre y cargo debajo */
+function firmasComoPdf(ws, G, r) {
+  ws.getRow(r).height = 34
+  G.firmas.forEach((f) => {
+    const [a, b] = G.R.rango(f.x[0], f.x[1])
+    for (let k = a; k <= b; k++) ws.getCell(r, k).border = { bottom: FILETE }
+    celda(ws, r + 1, a, f.nombre || ' ', { size: 8.6, bold: true, h: 'center' }, b)
+    celda(ws, r + 2, a, f.rol, { size: 7.8, color: XL.tinta2, h: 'center' }, b)
+  })
+  ws.getRow(r + 1).height = 13
+  ws.getRow(r + 2).height = 12
+  return r + 3
 }
 
 const ANEXO_12 = {
@@ -238,42 +393,96 @@ const ANEXO_12 = {
   resultados: { hoja: 'Anexo 2 - Estado de Resultados', anexo: 'Anexo Nº 2', titulo: 'Estado de Resultados' }
 }
 
+const pesos12 = (ejercicios) => [1.15, ejercicios.length > 4 ? 3.6 : 4.4, ...ejercicios.map(() => 1.3)]
+const horizontal12 = (ejercicios) => ejercicios.length > 3
+const aviso12 = (ejercicios) => (ejercicios.length <= 2 && !ejercicios[0].cerrado ? `Falta el cierre para el ejercicio (${ejercicios[0].anio}).` : '')
+const pieBalance = (contribuyente) => `Balance RG 49/14 · ${contribuyente.razonSocial || ''} · RUC ${contribuyente.ruc || ''}`
+
+/**
+ * Cuerpo del anexo con las filas de filasRG49. Devuelve Map(código → fila)
+ * y la columna de cada ejercicio, para las fórmulas entre hojas.
+ */
+function cuerpo12(ws, G, r0, { filas, ejercicios, refResultado, estado }) {
+  const filaDe = new Map()
+  let r = r0
+  filas.forEach((f) => { if (f.tipo === 'rubro') filaDe.set(f.codigo, r); r++ })
+  r = r0
+  const colAnio = (i) => col(G.columna(2 + i)[0])
+  const muchos = ejercicios.length > 4
+  const letra = muchos ? 7.2 : 8.2
+  filas.forEach((f) => {
+    if (f.tipo === 'blanco') { ws.getRow(r).height = 4.5; r++; return }
+    if (f.tipo === 'texto') {
+      const [a, b] = G.columna(1)
+      celda(ws, r, a, f.texto, { size: letra, bold: true, color: XL.tinta2 }, b)
+      filaComoPdf(ws, G, r, {})
+      r++
+      return
+    }
+    const total = f.codigo === '20' || (estado === 'balance' && ['01', '02', '03'].includes(f.codigo))
+    const fondo = total ? (f.codigo === '20' ? XL.cabecera : XL.grupo) : f.nivel === 1 ? XL.grupo : undefined
+    const negrita = total || f.negrita
+    const tam = total ? letra + 0.4 : letra
+    const [c0, c0b] = G.columna(0)
+    const [c1, c1b] = G.columna(1)
+    celda(ws, r, c0, f.codigo, { size: tam, bold: negrita, numFmt: '@' }, c0b)
+    celda(ws, r, c1, f.nombre, { size: tam, bold: negrita, indent: total ? 0 : Math.max(0, f.nivel - 1) * 1.5 }, c1b)
+    ejercicios.forEach((ej, i) => {
+      const [a, b] = G.columna(2 + i)
+      const L = colAnio(i)
+      const valor = redondo(f.valores[i])
+      const directo = redondo(ej.directo.get(f.codigo))
+      let v = valor
+      if (f.calculado) {
+        v = { formula: SUBTOTALES[f.codigo].map(([s, cod], k) => `${k === 0 && s === '+' ? '' : s}${L}${filaDe.get(cod)}`).join(''), result: valor }
+      } else if (f.codigo === '03.03.02' && refResultado) {
+        v = { formula: `${directo ? `${directo}+` : ''}'${refResultado.hoja}'!${L}${refResultado.fila}`, result: valor }
+      } else if (f.hijos.length) {
+        const suma = `SUM(${f.hijos.map((h) => `${L}${filaDe.get(h)}`).join(',')})`
+        v = { formula: directo ? `${suma}+${directo}` : suma, result: valor }
+      }
+      celda(ws, r, a, v, { size: tam, bold: negrita, numFmt: NUM12, h: 'right' }, b)
+    })
+    filaComoPdf(ws, G, r, { fondo, total })
+    r++
+  })
+  return { filaDe, siguiente: r, colAnio }
+}
+
 function hojaAnexo12(wb, { estado, filas, ejercicios, contribuyente, firmantes, refResultado, inicio }) {
   const { hoja, anexo, titulo } = ANEXO_12[estado]
-  const n = 6 + ejercicios.length
-  const ws = nuevaHoja(wb, hoja, { horizontal: ejercicios.length > 3, n })
-  ws.columns = [12, 11, 9, 9, 9, 9, ...ejercicios.map(() => 16)].map((width) => ({ width }))
+  const horizontal = horizontal12(ejercicios)
+  const G = geometria({ horizontal, pesos: pesos12(ejercicios), firmantes })
+  const ws = hojaComoPdf(wb, hoja, G, { horizontal, pie: pieBalance(contribuyente), alto: filas.length < 75 })
   const anios = ejercicios.map((e) => e.anio)
-  const aviso = ejercicios.length <= 2 && !ejercicios[0].cerrado ? `Falta el cierre para el ejercicio (${ejercicios[0].anio}).` : ''
-  const r = cabecera(ws, n, { anexo, titulo, aviso, contribuyente, firmantes, periodos: periodosDe(anios, contribuyente) })
-  titulos(ws, r, [{ t: 'Código', desde: 1, hasta: 1 }, { t: 'Rubro', desde: 2, hasta: 6, h: 'left' }, ...anios.map((a, i) => ({ t: String(a), desde: 7 + i, hasta: 7 + i, h: 'right' }))], 15)
+  const r = cabeceraComoPdf(ws, G, { anexo, titulo, aviso: aviso12(ejercicios), contribuyente, firmantes, periodos: periodosDe(anios, contribuyente) })
+  titulosComoPdf(ws, G, r, [{ t: 'Código', i: 0 }, { t: 'Rubro', i: 1 }, ...anios.map((a, i) => ({ t: String(a), i: 2 + i, der: true }))])
   ws.views = [{ state: 'frozen', ySplit: r, showGridLines: false }]
   if (inicio && inicio !== r + 1) throw new Error('La fila de inicio de los anexos no coincide')
-  const { filaDe, siguiente } = cuerpo12(ws, r + 1, { filas, ejercicios, refResultado, estado })
-  let fin = siguiente
+  const { filaDe, siguiente, colAnio } = cuerpo12(ws, G, r + 1, { filas, ejercicios, refResultado, estado })
+  let fin = siguiente + 1
   if (estado === 'balance') {
-    fin++
-    celda(ws, fin, 2, { formula: `IF(SUMPRODUCT(ABS(${col(7)}${fin}:${col(n)}${fin}))<>0,"DIFERENCIA  [ACTIVO - PASIVO - PATRIMONIO NETO]","Control: Activo = Pasivo + Patrimonio neto")`, result: '' }, { size: 7.5, color: XL.tinta3 }, 6)
-    ejercicios.forEach((ej, i) => {
-      const L = col(7 + i)
-      const dif = redondo((ej.tot.get('01') || 0) - (ej.tot.get('02') || 0) - (ej.tot.get('03') || 0))
-      celda(ws, fin, 7 + i, { formula: `${L}${filaDe.get('01')}-${L}${filaDe.get('02')}-${L}${filaDe.get('03')}`, result: dif }, { size: 7.5, color: XL.tinta3, numFmt: NUM, h: 'right' })
-    })
+    const difs = ejercicios.map((e) => redondo((e.tot.get('01') || 0) - (e.tot.get('02') || 0) - (e.tot.get('03') || 0)))
+    if (difs.some(Boolean)) {
+      celda(ws, fin, 1, `Diferencia Activo - Pasivo - Patrimonio neto: ${ejercicios.map((e, i) => `${e.anio}: ${difs[i].toLocaleString('es-PY')}`).join(' · ')}.`, { size: 8.4, color: XL.tinta2 }, G.n)
+      ws.getCell(fin, 1).font = { name: LETRA, size: 8.4, italic: true, color: { argb: XL.tinta2 } }
+      fin += 1
+    }
   }
-  fin = firmas(ws, fin + 1, n, firmantes)
-  pie(ws, fin, n)
-  return { ws, filaDe, primera: r + 1 }
+  firmasComoPdf(ws, G, fin)
+  return { ws, filaDe, colAnio, primera: r + 1 }
 }
 
 /** fila donde empieza el cuerpo de un anexo 1/2: se arma la cabecera en un libro de prueba */
 const filaInicio = (wb, { ejercicios, contribuyente, firmantes }) => {
   const prueba = new wb.constructor().addWorksheet('x')
-  const aviso = ejercicios.length <= 2 && !ejercicios[0].cerrado ? 'aviso' : ''
-  return cabecera(prueba, 6 + ejercicios.length, { anexo: '', titulo: '', aviso, contribuyente, firmantes, periodos: periodosDe(ejercicios.map((e) => e.anio), contribuyente) }) + 1
+  const G = geometria({ horizontal: horizontal12(ejercicios), pesos: pesos12(ejercicios), firmantes })
+  return cabeceraComoPdf(prueba, G, { anexo: '', titulo: '', aviso: aviso12(ejercicios), contribuyente, firmantes, periodos: periodosDe(ejercicios.map((e) => e.anio), contribuyente) }) + 1
 }
 
 /**
  * Anexo 1 y Anexo 2 en el libro. `ejercicios`: el primero es el que se presenta.
+ * Devuelve dónde quedó cada rubro del Anexo 2, para la hoja de liquidación.
  */
 export function armarAnexos(wb, { ejercicios, filasBalance, filasResultados, contribuyente, firmantes }) {
   const inicio = filaInicio(wb, { ejercicios, contribuyente, firmantes })
@@ -281,13 +490,129 @@ export function armarAnexos(wb, { ejercicios, filasBalance, filasResultados, con
   const filaRes = new Map()
   filasResultados.forEach((f) => { if (f.tipo === 'rubro') filaRes.set(f.codigo, r); r++ })
   hojaAnexo12(wb, { estado: 'balance', filas: filasBalance, ejercicios, contribuyente, firmantes, refResultado: { hoja: ANEXO_12.resultados.hoja, fila: filaRes.get('20') }, inicio })
-  hojaAnexo12(wb, { estado: 'resultados', filas: filasResultados, ejercicios, contribuyente, firmantes, inicio })
-  return wb
+  const res = hojaAnexo12(wb, { estado: 'resultados', filas: filasResultados, ejercicios, contribuyente, firmantes, inicio })
+  return { hoja: ANEXO_12.resultados.hoja, filaDe: res.filaDe, colAnio: res.colAnio }
 }
 
-export async function excelAnexos({ nombre, ...datos }) {
+/* ── liquidación del IRE y destino del resultado ────────────── */
+
+const PCT = '0.00%'
+
+/**
+ * Hoja «Liquidación IRE» con fórmulas: cada renglón se calcula desde los de arriba,
+ * igual que el F500. Si una fórmula no reproduce el importe de Quadra (casillas poco
+ * comunes: renta presunta, beneficios especiales, impuesto del exterior), va el importe.
+ */
+export function hojaLiquidacion(wb, { liq, anio, contribuyente, firmantes, refAnexo2 }) {
+  const G = geometria({ horizontal: false, pesos: [1.3, 5.2, 1.5], firmantes })
+  const ws = hojaComoPdf(wb, 'Liquidación IRE', G, { horizontal: false, pie: pieBalance(contribuyente), alto: true })
+  let r = cabeceraComoPdf(ws, G, {
+    anexo: 'Anexo al Estado de Resultados', titulo: 'Liquidación del IRE y destino del resultado',
+    contribuyente, firmantes, periodos: [periodoDe(anio, contribuyente)]
+  })
+  const celdaDe = new Map()
+  const [ci, cf] = G.columna(2)
+  const L = col(ci)
+  const ref = (id) => `${L}${celdaDe.get(id)}`
+  const v = liq.valores
+
+  const FORMULAS = {
+    'liq.contable': () => (refAnexo2 ? [`'${refAnexo2.hoja}'!${refAnexo2.celda}`, v.contable] : null),
+    'liq.fiscal': () => [`${ref('liq.contable')}+${ref('liq.ajustes')}`, v.contable + v.ajustes],
+    'liq.compensada': () => [`-MIN(${ref('liq.perdidaAnterior')},MAX(ROUND(${ref('liq.fiscal')}*20%,0),0))`, -Math.min(v.perdidaAnterior, Math.max(Math.round(v.fiscal * 0.2), 0))],
+    'liq.saldoPerdida': () => [`${ref('liq.perdidaAnterior')}+${ref('liq.compensada')}`, v.perdidaAnterior - v.compensada],
+    'liq.renta': () => {
+      const partes = [ref('liq.fiscal'), ref('liq.compensada'), celdaDe.has('liq.beneficios') && ref('liq.beneficios')].filter(Boolean)
+      return [`MAX(${partes.join('+')},0)`, Math.max(v.fiscal - v.compensada - (liq.liquidacion.find((f) => f.id === 'beneficios') ? -liq.liquidacion.find((f) => f.id === 'beneficios').valor : 0), 0)]
+    },
+    'liq.impuesto': () => {
+      const presunta = celdaDe.has('liq.presunta') ? `+${ref('liq.presunta')}` : ''
+      const pres = liq.liquidacion.find((f) => f.id === 'presunta')?.valor || 0
+      return [`ROUND((${ref('liq.renta')}${presunta})*10%,0)`, Math.round((v.renta + pres) * 0.1)]
+    },
+    'liq.saldo': () => {
+      const ids = ['favorAnterior', 'retenciones', 'percepciones', 'anticipos', 'multa'].map((k) => `liq.${k}`).filter((k) => celdaDe.has(k))
+      const neto = `${ref('liq.impuesto')}${ids.map((k) => `+${ref(k)}`).join('')}`
+      const valor = liq.liquidacion.filter((f) => ['impuesto', 'favorAnterior', 'retenciones', 'percepciones', 'anticipos', 'multa'].includes(f.id)).reduce((s, f) => s + f.valor, 0)
+      return v.aFavor > 0 ? [`MAX(-(${neto}),0)`, Math.max(-valor, 0)] : [`MAX(${neto},0)`, Math.max(valor, 0)]
+    },
+    'des.contable': () => [ref('liq.contable'), v.contable],
+    'des.impuesto': () => [`-${ref('liq.impuesto')}`, -v.impuesto],
+    'des.neto': () => [`${ref('des.contable')}+${ref('des.impuesto')}`, v.contable - v.impuesto],
+    'des.reserva': () => [`-IF(${ref('des.neto')}>0,MIN(ROUND(${ref('des.neto')}*5%,0),${ref('des.topeReserva')}),0)`, -(v.neto > 0 ? Math.min(Math.round(v.neto * 0.05), v.topeReserva) : 0)],
+    'des.distribuible': () => [`MAX(${ref('des.neto')}+${ref('des.reserva')},0)`, Math.max(v.neto - v.reserva, 0)]
+  }
+
+  const [r0a, r0b] = G.columna(0)
+  const [r1a, r1b] = G.columna(1)
+  titulosComoPdf(ws, G, r, [{ t: 'Ref.', i: 0 }, { t: 'Concepto', i: 1 }, { t: `Importe ${anio}`, i: 2, der: true }])
+  r++
+  const grupo = (t) => {
+    celda(ws, r, 1, t.toUpperCase(), { size: 8.4, bold: true }, G.n)
+    filaComoPdf(ws, G, r, { fondo: XL.grupo })
+    r++
+  }
+  const renglon = (prefijo, f, extra = {}) => {
+    const id = `${prefijo}.${f.id}`
+    celdaDe.set(id, r)
+    const total = f.tipo === 'total'
+    const negrita = total || f.tipo === 'subtotal'
+    const info = f.tipo === 'info'
+    const color = info ? XL.tinta3 : XL.tinta
+    const tam = total ? 8.6 : 8.2
+    celda(ws, r, r0a, extra.ref ?? f.ref, { size: tam, bold: negrita, color, numFmt: extra.refFmt, h: 'left' }, r0b)
+    celda(ws, r, r1a, f.texto, { size: tam, bold: negrita, color, wrap: true }, r1b)
+    let valor = redondo(f.valor)
+    const fx = extra.formula || FORMULAS[id]?.()
+    if (fx && redondo(fx[1]) === valor) valor = { formula: fx[0], result: valor }
+    celda(ws, r, ci, valor, { size: tam, bold: negrita, color, numFmt: NUM12, h: 'right' }, cf)
+    filaComoPdf(ws, G, r, { fondo: f.tipo === 'subtotal' ? XL.grupo : total ? XL.cabecera : undefined, total, alto: f.texto.length > 70 ? 24 : 15.5 })
+    r++
+  }
+
+  grupo(`Liquidación del Impuesto a la Renta Empresarial · ejercicio ${anio}`)
+  liq.liquidacion.forEach((f) => renglon('liq', f))
+  ws.getRow(r).height = 8
+  r++
+  grupo('Destino del resultado')
+  liq.destino.forEach((f) => renglon('des', f))
+  if (liq.distribucion.length) {
+    ws.getRow(r).height = 8
+    r++
+    grupo('Distribución entre socios o accionistas')
+    const ultimo = liq.distribucion.length - 1
+    const cierra = Math.abs(liq.distribucion.reduce((s, d) => s + d.pct, 0) - 1) < 0.00001
+    liq.distribucion.forEach((d, i) => {
+      const primera = r - i
+      const formula = cierra && i === ultimo && i > 0
+        ? [`${ref('des.distribuible')}-SUM(${L}${primera}:${L}${r - 1})`, d.valor]
+        : [`ROUND(${ref('des.distribuible')}*${col(r0a)}${r},0)`, Math.round(v.distribuible * d.pct)]
+      renglon('soc', d, { ref: d.pct, refFmt: PCT, formula })
+    })
+  }
+  if (liq.avisos.length) {
+    r++
+    liq.avisos.forEach((a) => {
+      celda(ws, r, 1, a, { size: 8.4, color: XL.tinta2, wrap: true }, G.n)
+      ws.getCell(r, 1).font = { name: LETRA, size: 8.4, italic: true, color: { argb: XL.tinta2 } }
+      ws.getRow(r).height = a.length > 110 ? 24 : 13
+      r++
+    })
+  }
+  firmasComoPdf(ws, G, r + 1)
+  return ws
+}
+
+export async function excelAnexos({ nombre, liquidacion, ...datos }) {
   const wb = await nuevoLibroExcel()
-  armarAnexos(wb, datos)
+  const a2 = armarAnexos(wb, datos)
+  if (liquidacion) {
+    const fila = a2.filaDe.get('18')
+    hojaLiquidacion(wb, {
+      liq: liquidacion, anio: datos.ejercicios[0].anio, contribuyente: datos.contribuyente, firmantes: datos.firmantes,
+      refAnexo2: fila ? { hoja: a2.hoja, celda: `${a2.colAnio(0)}${fila}` } : null
+    })
+  }
   await descargarLibro(wb, nombre)
 }
 

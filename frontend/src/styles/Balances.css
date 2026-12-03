@@ -129,3 +129,21 @@
 :root .q-app .q-content .ct-clasico .bal-liso .q-card.ct-card::before { content: none; }
 :root .q-app .q-content .ct-clasico .bal-liso .bal-doc__marco { padding-left: 20px; }
 :root .q-app .q-content .ct-clasico .bal-liso .bal-firma { padding-left: 16px; }
+
+/* liquidación del IRE integrada al balance */
+.bal-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--q-ink); cursor: pointer; }
+.bal-check input { width: 16px; height: 16px; accent-color: var(--q-ink); }
+.bal-liq { display: grid; gap: 12px; }
+.bal-liq > .ct-hint { margin: 0; }
+.bal-liq__campos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 14px; }
+.bal-liq__cas { font-weight: 500; color: var(--q-ink-3); }
+.bal-liq__socios { display: grid; gap: 6px; }
+.bal-liq__socio { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bal-liq__socio .q-input:first-child { flex: 1 1 220px; max-width: 360px; }
+.bal-liq__pct { width: 80px; }
+.bal-liq__signo { color: var(--q-ink-3); }
+.bal-liq__ref { white-space: nowrap; color: var(--q-ink-3); font-size: 12px; }
+.bal-anexo .bal-fila--info td { color: var(--q-ink-3); }
+.bal-liso .q-card.bal-liq,
+:root .q-app .q-content .ct-clasico .bal-liso .q-card.bal-liq { padding: 16px 18px; }
+.bal-liq__campos { align-items: end; }

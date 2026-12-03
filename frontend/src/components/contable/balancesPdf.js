@@ -164,19 +164,59 @@ function anexo12(doc, { estado, filas, ejercicios, contribuyente, firmantes }) {
   y = tablaPdf(doc, y, { cols, filas: cuerpo, estilos, letra: muchos ? 7.2 : 8.2 })
   if (estado === 'balance') {
     const difs = ejercicios.map((e) => Math.round((e.tot.get('01') || 0) - (e.tot.get('02') || 0) - (e.tot.get('03') || 0)))
-    if (difs.some(Boolean)) y = notaPdf(doc, y, `Diferencia Activo − Pasivo − Patrimonio neto: ${ejercicios.map((e, i) => `${e.anio}: ${num(difs[i])}`).join(' · ')}.`)
+    if (difs.some(Boolean)) y = notaPdf(doc, y, `Diferencia Activo - Pasivo - Patrimonio neto: ${ejercicios.map((e, i) => `${e.anio}: ${num(difs[i])}`).join(' · ')}.`)
   }
   return firmasPdf(doc, y + 2, firmasDe(firmantes))
 }
 
 const orientacion12 = (ejercicios) => (ejercicios.length > 3 ? 'landscape' : 'portrait')
 
-export function pdfAnexos12({ nombre, filasBalance, filasResultados, ejercicios, contribuyente, firmantes }) {
+/* ── liquidación del IRE y destino del resultado ────────────── */
+
+const pct = (p) => `${(p * 100).toLocaleString('es-PY', { maximumFractionDigits: 2 })} %`
+
+/** página con la liquidación del IRE (casillas del F500), el destino del resultado y el reparto */
+export function liquidacionPdf(doc, { liq, anio, contribuyente, firmantes }) {
+  let y = encabezadoAnexo(doc, {
+    anexo: 'Anexo al Estado de Resultados', titulo: 'Liquidación del IRE y destino del resultado',
+    contribuyente, firmantes, periodos: [periodoDe(anio, contribuyente)]
+  })
+  const cols = [{ t: 'Ref.', w: 1.3 }, { t: 'Concepto', w: 5.2 }, { t: `Importe ${anio}`, w: 1.5, der: true }]
+  const cuerpo = []
+  const estilos = []
+  const grupo = (t) => { cuerpo.push([t.toUpperCase()]); estilos.push({ tipo: 'grupo' }) }
+  const renglon = (f, ref = f.ref) => {
+    cuerpo.push([ref, f.texto, num(f.valor)])
+    estilos.push(f.tipo === 'total' ? { tipo: 'total', fondo: PAPEL.cabecera }
+      : f.tipo === 'subtotal' ? { negrita: true, fondo: PAPEL.grupo }
+        : f.tipo === 'info' ? { tono: TINTA_3 } : {})
+  }
+  const blanco = () => { cuerpo.push([]); estilos.push({ tipo: 'blanco' }) }
+  grupo(`Liquidación del Impuesto a la Renta Empresarial · ejercicio ${anio}`)
+  liq.liquidacion.forEach((f) => renglon(f))
+  blanco(); blanco()
+  grupo('Destino del resultado')
+  liq.destino.forEach((f) => renglon(f))
+  if (liq.distribucion.length) {
+    blanco(); blanco()
+    grupo('Distribución entre socios o accionistas')
+    liq.distribucion.forEach((d) => renglon(d, pct(d.pct)))
+  }
+  y = tablaPdf(doc, y, { cols, filas: cuerpo, estilos, letra: 8.2 })
+  liq.avisos.forEach((a) => { y = notaPdf(doc, y, a) })
+  return firmasPdf(doc, y + 2, firmasDe(firmantes))
+}
+
+export function pdfAnexos12({ nombre, filasBalance, filasResultados, ejercicios, contribuyente, firmantes, liquidacion }) {
   const o = orientacion12(ejercicios)
   const doc = nuevoPdf(o, LISO)
   anexo12(doc, { estado: 'balance', filas: filasBalance, ejercicios, contribuyente, firmantes })
   paginaNueva(doc, o)
   anexo12(doc, { estado: 'resultados', filas: filasResultados, ejercicios, contribuyente, firmantes })
+  if (liquidacion) {
+    paginaNueva(doc, 'portrait')
+    liquidacionPdf(doc, { liq: liquidacion, anio: ejercicios[0].anio, contribuyente, firmantes })
+  }
   piePdf(doc, `Balance RG 49/14 · ${contribuyente.razonSocial || ''} · RUC ${contribuyente.ruc || ''}`)
   doc.save(`${nombre}.pdf`)
 }

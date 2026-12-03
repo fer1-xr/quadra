@@ -234,7 +234,7 @@ export const tablaPdf = (doc, y, { cols, filas, estilos = [], supra, letra = 8.4
 export const firmasPdf = (doc, y, firmas) => {
   const lista = firmas.filter((f) => f && (f.nombre || f.rol))
   if (!lista.length) return y
-  y = asegurar(doc, y, 30)
+  y = asegurar(doc, y, 26)
   const W = ancho(doc) - MARGEN * 2
   const w = W / lista.length
   const yl = y + 16
