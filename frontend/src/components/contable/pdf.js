@@ -15,8 +15,17 @@ const GRILLA = '#e9edf2'
 const MARGEN = 14
 
 /** hoja A4 sobre papel cuadriculado (cada hoja nueva trae el mismo fondo) */
-export const nuevoPdf = (orientacion = 'portrait', { cuadricula = true } = {}) => {
+export const nuevoPdf = (orientacion = 'portrait', { cuadricula = true, blancoYNegro = false } = {}) => {
   const doc = new jsPDF({ orientation: orientacion, unit: 'mm', format: 'a4' })
+  if (blancoYNegro) {
+    // documento sobrio (balances): letra Helvetica, tinta y líneas negras, sin rellenos.
+    // Se aplica acá para que las piezas comunes (tablas, firmas, pie) no cambien.
+    const { setFont, setTextColor, setDrawColor, setFillColor } = doc
+    doc.setFont = (fuente, ...resto) => setFont.call(doc, fuente === 'times' ? 'helvetica' : fuente, ...resto)
+    doc.setTextColor = () => setTextColor.call(doc, 0, 0, 0)
+    doc.setDrawColor = () => setDrawColor.call(doc, 0, 0, 0)
+    doc.setFillColor = () => setFillColor.call(doc, 255, 255, 255)
+  }
   if (cuadricula) {
     papelCuadriculado(doc, { margenRojo: MARGEN - 3 })
     doc.internal.events.subscribe('addPage', () => papelCuadriculado(doc, { margenRojo: MARGEN - 3 }))
