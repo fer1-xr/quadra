@@ -1,8 +1,7 @@
 import React, { useMemo, useState } from 'react'
-import { FileDown, FileSpreadsheet } from 'lucide-react'
 import PageHead, { Figures } from '../PageHead'
 import { useContable } from './ContableContext'
-import { Vacio, exportarHojas } from './ui'
+import { Vacio, exportarHojas, AccionesInforme } from './ui'
 import { gs, fechaCorta, hoyISO } from '../../services/contabilidad'
 import { pendientesAl, TRAMOS, ORDEN_PENDIENTES } from '../../services/reportes'
 import { nuevoPdf, encabezadoPdf, cifrasPdf, tablaPdf, piePdf, subtituloPdf, asegurar } from './pdf'
@@ -134,8 +133,7 @@ export default function FacturasPendientes({ lado }) {
           </select>
         </label>
         <div className="rp-acciones">
-          <button type="button" className="q-btn q-btn--primary" onClick={pdf} disabled={!personas.length}><FileDown size={16} strokeWidth={1.8} /> Descargar PDF</button>
-          <button type="button" className="q-btn q-btn--line" onClick={excel} disabled={!personas.length}><FileSpreadsheet size={16} strokeWidth={1.8} /> Excel</button>
+          <AccionesInforme onPdf={pdf} onExcel={excel} disabled={!personas.length} />
         </div>
       </div>
 

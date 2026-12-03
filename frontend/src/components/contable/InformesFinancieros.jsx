@@ -1,10 +1,8 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo } from 'react'
 import { useContable } from './ContableContext'
-import Reporte, { Selector } from './Reporte'
+import Reporte from './Reporte'
 import GraficoLineas from './GraficoLineas'
-import { gs, MESES, fechaCorta } from '../../services/contabilidad'
-import { flujoNic7, filasNic7, POLITICAS_INTERES } from '../../services/flujoNic7'
-import { FLUJOS, GRUPOS_FLUJO, flujoEfectivo } from '../../services/destinosCuenta'
+import { gs, MESES } from '../../services/contabilidad'
 import { basesFinancieras, filasIndices, serieMensual, equilibrio, formatoIndice } from '../../services/indicadores'
 
 const MESES_CORTOS = MESES.map((m) => m.slice(0, 3))
@@ -12,7 +10,6 @@ const MESES_CORTOS = MESES.map((m) => m.slice(0, 3))
 const VERDE = '#0e8a63'
 const AZUL = '#2f6fed'
 const pie = (c, extra) => [`${c.razonSocial} · RUC ${c.ruc}`, extra]
-const suma = (xs) => xs.reduce((t, v) => t + v, 0)
 const hastaConDatos = (valores, ult) => valores.map((v, i) => (i <= ult ? v : null))
 /** último mes con movimiento: los que faltan del año no se dibujan en cero */
 const ultimoMes = (...series) => Math.max(-1, ...series.map((s) => s.reduce((u, v, i) => (v ? i : u), -1)))
@@ -122,126 +119,6 @@ export function PuntoEquilibrio() {
           ]} alto={220} />
         </section>
       ) : null}
-    />
-  )
-}
-
-/* ── estado de flujo de efectivo (Anexo 3) ──────────────────── */
-
-export function FlujoEfectivo() {
-  const { comprobantes, contribuyente, plan, ejercicio, ir } = useContable()
-  const a = useMemo(() => flujoEfectivo(comprobantes.items, plan, ejercicio), [comprobantes.items, plan, ejercicio])
-  const p = useMemo(() => flujoEfectivo(comprobantes.items, plan, ejercicio - 1), [comprobantes.items, plan, ejercicio])
-  const NETO = { operativas: 'Efectivo neto por actividades operativas', inversion: 'Efectivo neto por actividades de inversión', financiamiento: 'Efectivo neto por actividades de financiamiento' }
-  const filas = []
-  GRUPOS_FLUJO.filter((g) => g.id !== 'cambio').forEach((g) => {
-    filas.push({ _tipo: 'grupo', _rotulo: `Flujo de efectivo por ${g.label.toLowerCase()}` })
-    FLUJOS.filter((f) => f.grupo === g.id).forEach((f) => filas.push({ id: f.id, concepto: f.label, actual: a.lineas[f.id], anterior: p.lineas[f.id] }))
-    filas.push({ _tipo: 'subtotal', concepto: NETO[g.id], actual: a.grupos[g.id], anterior: p.grupos[g.id] })
-  })
-  filas.push(
-    { id: 'cambio', concepto: 'Efecto de las ganancias o pérdidas por diferencias de tipo de cambio', actual: a.grupos.cambio, anterior: p.grupos.cambio },
-    { _tipo: 'subtotal', concepto: 'Aumento / disminución neto de efectivo y equivalentes', actual: a.neto, anterior: p.neto },
-    { id: 'ini', concepto: 'Efectivo y equivalentes al comienzo del período', actual: a.inicial, anterior: p.inicial }
-  )
-  const hay = suma(Object.values(a.lineas).map(Math.abs)) + suma(Object.values(p.lineas).map(Math.abs)) + Math.abs(a.inicial)
-  return (
-    <Reporte
-      titulo="Estado de flujo de efectivo"
-      status={comprobantes.status}
-      figuras={[
-        { label: 'Operativas', value: gs(a.grupos.operativas) },
-        { label: 'Inversión', value: gs(a.grupos.inversion) },
-        { label: 'Financiamiento', value: gs(a.grupos.financiamiento) },
-        { label: 'Efectivo al cierre', value: gs(a.final), tone: a.final < 0 ? 'err' : 'ok' }
-      ]}
-      cols={[{ k: 'concepto', t: 'Concepto', w: 4 }, { k: 'actual', t: String(ejercicio), monto: true }, { k: 'anterior', t: String(ejercicio - 1), monto: true }]}
-      filas={hay ? filas : []}
-      total={{ concepto: 'Efectivo y equivalentes al cierre del período', actual: a.final, anterior: p.final }}
-      lineas={pie(contribuyente, `Anexo 3 · Ejercicio ${ejercicio} comparado con ${ejercicio - 1} · en guaraníes`)}
-      nombreArchivo={`Flujo de efectivo ${contribuyente.ruc || ''} ${ejercicio}`}
-      orientacion="portrait"
-      vacio={{ titulo: 'Sin movimientos de efectivo', texto: 'Cargá ventas y compras al contado, recibos o asientos que muevan caja o bancos.' }}
-      despues={hay ? <p className="ct-hint">Cada cuenta va a la línea configurada en <button type="button" className="ct-link" onClick={() => ir('ct-plan')}>Plan de cuentas</button>.</p> : null}
-    />
-  )
-}
-
-/* ── estado de flujos de efectivo NIC 7 / NIIF para las PYMES ── */
-
-function Nota({ titulo, norma, cols, filas, total }) {
-  if (!filas.length) return null
-  return (
-    <section className="q-card ct-card rp-fin">
-      <p className="ct-sub"><strong>{titulo}</strong> · {norma}</p>
-      <div className="ct-tabla-wrap">
-        <table className="q-table ct-tabla rp-tabla">
-          <thead><tr>{cols.map((c) => <th key={c.k} className={c.monto ? 'ct-der' : ''}>{c.t}</th>)}</tr></thead>
-          <tbody>{filas.map((f, i) => <tr key={i}>{cols.map((c) => <td key={c.k} className={c.monto ? `ct-num ${f[c.k] < 0 ? 'is-neg' : ''}` : ''}>{c.monto ? gs(f[c.k]) : f[c.k]}</td>)}</tr>)}</tbody>
-          {total && <tfoot><tr className="ct-total">{cols.map((c) => <td key={c.k} className={c.monto ? 'ct-num' : ''}>{c.monto ? gs(total[c.k]) : total[c.k]}</td>)}</tr></tfoot>}
-        </table>
-      </div>
-    </section>
-  )
-}
-
-export function FlujoEfectivoNic7() {
-  const { comprobantes, contribuyente, plan, ejercicio, ir } = useContable()
-  const [metodo, setMetodo] = useState('directo')
-  const [intereses, setIntereses] = useState('separado')
-  const a = useMemo(() => flujoNic7(comprobantes.items, plan, ejercicio, { intereses }), [comprobantes.items, plan, ejercicio, intereses])
-  const p = useMemo(() => flujoNic7(comprobantes.items, plan, ejercicio - 1, { intereses }), [comprobantes.items, plan, ejercicio, intereses])
-  const filas = filasNic7(a, p, metodo)
-  const hay = !(a.vacio && p.vacio)
-  const { componentes, pasivosFin, sinEfectivo } = a.notas
-
-  const colsComp = [{ k: 'nombre', t: 'Cuenta' }, { k: 'final', t: `Al cierre ${ejercicio}`, monto: true }, { k: 'inicial', t: 'Al inicio', monto: true }]
-  const colsPas = [{ k: 'nombre', t: 'Pasivo' }, { k: 'inicial', t: 'Saldo inicial', monto: true }, { k: 'flujos', t: 'Flujos de efectivo', monto: true }, { k: 'sinEfectivo', t: 'Cambios sin efectivo', monto: true }, { k: 'final', t: 'Saldo final', monto: true }]
-  const colsSin = [{ k: 'fecha', t: 'Fecha' }, { k: 'concepto', t: 'Operación' }, { k: 'importe', t: 'Importe', monto: true }]
-  const sumaCol = (xs, k) => suma(xs.map((x) => x[k]))
-  const totComp = componentes.length ? { nombre: 'Efectivo y equivalentes', final: sumaCol(componentes, 'final'), inicial: sumaCol(componentes, 'inicial') } : null
-  const totPas = pasivosFin.length ? { nombre: 'Total', ...Object.fromEntries(['inicial', 'flujos', 'sinEfectivo', 'final'].map((k) => [k, sumaCol(pasivosFin, k)])) } : null
-  const sinFilas = sinEfectivo.map((x) => ({ ...x, fecha: fechaCorta(x.fecha) }))
-  const aExcel = (cols, xs, tot) => [cols.map((c) => c.t), ...xs.map((x) => cols.map((c) => x[c.k] ?? '')), ...(tot ? [cols.map((c) => tot[c.k] ?? '')] : [])]
-
-  const aviso = metodo === 'indirecto' && a.indirecto.otrosAjustes
-    ? `«Otras partidas sin movimiento de efectivo» (${gs(a.indirecto.otrosAjustes)}) es lo que las variaciones de cuentas no explican: por ejemplo, el pago de un activo comprado a crédito en un ejercicio anterior o un recibo sin factura vinculada. El efectivo de operación es el mismo que en el método directo.`
-    : !a.notas.tieneApertura && hay ? `No hay asiento de apertura ${ejercicio}: el efectivo inicial y los saldos de las notas se arman con los movimientos de años anteriores.` : ''
-
-  return (
-    <Reporte
-      titulo="Estado de flujos de efectivo NIC 7"
-      lede="Presentación según la NIC 7 y la Sección 7 de la NIIF para las PYMES: operación, inversión y financiación, con las notas que pide la norma."
-      status={comprobantes.status}
-      filtros={<>
-        <Selector label="Método" value={metodo} onChange={setMetodo} opciones={[['directo', 'Directo (NIC 7 párr. 18a)'], ['indirecto', 'Indirecto (NIC 7 párr. 18b)']]} />
-        <Selector label="Intereses y dividendos" value={intereses} onChange={setIntereses} opciones={POLITICAS_INTERES.map((x) => [x.id, `${x.label} · ${x.nota}`])} />
-      </>}
-      figuras={[
-        { label: 'Operación', value: gs(a.grupos.operacion), tone: a.grupos.operacion < 0 ? 'err' : 'ok' },
-        { label: 'Inversión', value: gs(a.grupos.inversion) },
-        { label: 'Financiación', value: gs(a.grupos.financiacion) },
-        { label: 'Efectivo al cierre', value: gs(a.final), tone: a.final < 0 ? 'err' : 'ok' }
-      ]}
-      cols={[{ k: 'concepto', t: 'Concepto', w: 4 }, { k: 'actual', t: String(ejercicio), monto: true }, { k: 'anterior', t: String(ejercicio - 1), monto: true }]}
-      filas={hay ? filas : []}
-      total={{ concepto: 'Efectivo y equivalentes al cierre del ejercicio', actual: a.final, anterior: p.final }}
-      lineas={pie(contribuyente, `NIC 7 · NIIF para las PYMES Sección 7 · Ejercicio ${ejercicio} comparado con ${ejercicio - 1} · en guaraníes`)}
-      nombreArchivo={`Flujos de efectivo NIC 7 ${contribuyente.ruc || ''} ${ejercicio}`}
-      orientacion="portrait"
-      aviso={aviso}
-      vacio={{ titulo: 'Sin movimientos de efectivo', texto: 'Cargá ventas y compras al contado, recibos o asientos que muevan caja o bancos.' }}
-      hojasExtra={hay ? [
-        { hoja: 'Componentes del efectivo', filas: aExcel(colsComp, componentes, totComp) },
-        { hoja: 'Pasivos de financiación', filas: aExcel(colsPas, pasivosFin, totPas) },
-        { hoja: 'Operaciones sin efectivo', filas: aExcel(colsSin, sinFilas) }
-      ] : []}
-      despues={hay ? <>
-        <Nota titulo="Componentes del efectivo y equivalentes" norma="NIC 7 párr. 45" cols={colsComp} filas={componentes} total={totComp} />
-        <Nota titulo="Cambios en pasivos por actividades de financiación" norma="NIC 7 párr. 44A-44E" cols={colsPas} filas={pasivosFin} total={totPas} />
-        <Nota titulo="Inversión y financiación sin movimiento de efectivo" norma="NIC 7 párr. 43 · no van en el estado" cols={colsSin} filas={sinFilas} />
-        <p className="ct-hint">Cada cuenta va a la actividad configurada en <button type="button" className="ct-link" onClick={() => ir('ct-plan')}>Plan de cuentas</button>. El impuesto a la renta pagado va aparte en operación (párr. 35) y la política de intereses y dividendos se aplica igual a los dos ejercicios (párr. 31).</p>
-      </> : null}
     />
   )
 }

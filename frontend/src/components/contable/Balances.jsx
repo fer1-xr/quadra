@@ -1,12 +1,14 @@
-import React, { useMemo, useState } from 'react'
-import { Download, FileText, Printer, UserRound } from 'lucide-react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { UserRound } from 'lucide-react'
 import PageHead, { Figures } from '../PageHead'
 import { useContable } from './ContableContext'
-import { Vacio } from './ui'
+import { Vacio, AccionesInforme } from './ui'
 import { gs } from '../../services/contabilidad'
 import { ejerciciosRG49, filasRG49, sumasYSaldos, periodoDe } from '../../services/balances'
+import { filasAnexo3, filasAnexo4, filasAnexo6, COLUMNAS_ANEXO4, COLUMNAS_ANEXO6 } from '../../services/anexosRG49'
 import { useCloudCollection } from '../../services/useCloudCollection'
-import { excelSumasSaldos, excelAnexos } from './balancesExcel'
+import { excelSumasSaldos, excelAnexos, excelBalanceCompleto } from './balancesExcel'
+import { pdfSumasSaldos, pdfAnexos12, pdfBalanceCompleto } from './balancesPdf'
 import { bloquesAnexo5, descargarWordAnexo5, descargarPdfAnexo5 } from './anexo5'
 import '../../styles/Informes.css'
 import '../../styles/Balances.css'
@@ -90,12 +92,25 @@ function DatosFirma({ contribuyente, firmantes, guardar, listo, campos = ['repre
 
 const neg = (v) => (Math.round(v) < 0 ? 'is-neg' : '')
 
+/** mientras la hoja está abierta, Imprimir sale en A4 horizontal */
+function useImpresionHorizontal(activa = true) {
+  useEffect(() => {
+    if (!activa) return undefined
+    const st = document.createElement('style')
+    st.textContent = '@page { size: A4 landscape; margin: 10mm; }'
+    document.head.appendChild(st)
+    return () => st.remove()
+  }, [activa])
+}
+
 /* ── balance de sumas y saldos ──────────────────────────────── */
 
 export function BalanceSumasSaldos() {
-  const { ejercicio } = useContable()
+  const { ejercicio, contribuyente } = useContable()
   const anios = useMemo(() => [ejercicio], [ejercicio])
   const L = useBalances(anios)
+  const F = useFirmantes(contribuyente)
+  useImpresionHorizontal()
   const ej = L.ejercicios[0]
   const ss = useMemo(() => sumasYSaldos(L.mapa, ej), [L.mapa, ej])
   const p = periodoDe(ej.anio, L.contribuyente)
@@ -103,13 +118,14 @@ export function BalanceSumasSaldos() {
   const COLS = ['debe', 'haber', 'sDebe', 'sHaber', 'activo', 'pasivo', 'perdidas', 'ganancias']
 
   return (
-    <div className="q-sheet q-sheet--wide ct-sheet">
+    <div className="q-sheet q-sheet--wide ct-sheet bal-liso bal-horizontal">
       <PageHead
-        title="Balance de Sumas y Saldos"
-        lede={`Todas las cuentas con movimiento del ${p.desde} al ${p.hasta}: lo que suma el Debe y el Haber en el Diario, el saldo de cada una y su pase al inventario (activo y pasivo) o a resultados (pérdidas y ganancias).`}
+        title="Balance Impositivo"
+        lede={`Balance de sumas y saldos del ${p.desde} al ${p.hasta}: lo que suma el Debe y el Haber de cada cuenta en el Diario, su saldo y el pase al inventario (activo y pasivo) o a resultados (pérdidas y ganancias). El PDF y el Excel salen en hoja horizontal.`}
         equation={[{ v: 'Debe' }, { op: '=' }, { v: 'Haber' }]}
         caption="sumas iguales"
         status={L.comprobantes.status} />
+      <DatosFirma contribuyente={contribuyente} {...F} />
       {ej.vacio ? (
         <Vacio titulo="Todavía no hay movimientos">Cargá comprobantes o asientos del ejercicio {ej.anio} y el balance se arma solo.</Vacio>
       ) : (
@@ -120,10 +136,15 @@ export function BalanceSumasSaldos() {
             { label: ss.resultado >= 0 ? 'Ganancia del ejercicio' : 'Pérdida del ejercicio', value: gs(Math.abs(ss.resultado)), tone: ss.resultado >= 0 ? 'ok' : 'err' },
             { label: 'Control', value: cuadra ? 'Cuadra' : 'No cuadra', tone: cuadra ? 'ok' : 'err' }
           ]} />
-          <div className="ct-toolbar"><div className="ct-toolbar__end inf-acciones">
-            <button type="button" className="q-btn q-btn--line" onClick={() => window.print()}><Printer size={16} strokeWidth={1.8} /> Imprimir</button>
-            <button type="button" className="q-btn q-btn--primary" onClick={() => excelSumasSaldos({ ss, contribuyente: L.contribuyente, anio: ej.anio })}><Download size={16} strokeWidth={1.8} /> Excel</button>
-          </div></div>
+          <div className="ct-toolbar">
+            <p className="ct-hint">Hoja A4 horizontal · {ss.filas.length} cuentas</p>
+            <div className="ct-toolbar__end">
+              <AccionesInforme
+                onPdf={() => pdfSumasSaldos({ ss, contribuyente: L.contribuyente, anio: ej.anio, firmantes: F.firmantes })}
+                onExcel={() => excelSumasSaldos({ ss, contribuyente: L.contribuyente, anio: ej.anio, firmantes: F.firmantes })}
+                onImprimir={() => window.print()} />
+            </div>
+          </div>
           <div className="q-card ct-card">
             <div className="ct-tabla-wrap">
               <table className="q-table ct-tabla bal-ss">
@@ -182,39 +203,38 @@ const ANIOS_MAX = 12
 
 /**
  * Balance General (Anexo 1) y Estado de Resultados (Anexo 2) de la RG 49/14,
- * comparativo con el ejercicio anterior o, con `multi`, a 5 años o más.
+ * comparativo con el ejercicio anterior o a 5 años o más (`multi` abre directo en 5).
  */
 export function BalanceRG49({ multi = false }) {
   const { ejercicio, contribuyente } = useContable()
-  const [cantidad, setCantidad] = useState(5)
-  const anios = useMemo(() => Array.from({ length: multi ? cantidad : 2 }, (_, i) => ejercicio - i), [multi, cantidad, ejercicio])
+  const [cantidad, setCantidad] = useState(multi ? 5 : 2)
+  const anios = useMemo(() => Array.from({ length: cantidad }, (_, i) => ejercicio - i), [cantidad, ejercicio])
+  const varios = cantidad > 2
   const L = useBalances(anios)
   const F = useFirmantes(contribuyente)
+  useImpresionHorizontal(cantidad > 3)
   const balance = useMemo(() => filasRG49(L.mapa, L.ejercicios, 'balance'), [L.mapa, L.ejercicios])
   const resultados = useMemo(() => filasRG49(L.mapa, L.ejercicios, 'resultados'), [L.mapa, L.ejercicios])
   const act = L.ejercicios[0]
   const dif = Math.round((act.tot.get('01') || 0) - (act.tot.get('02') || 0) - (act.tot.get('03') || 0))
   const conDatos = L.ejercicios.filter((e) => !e.vacio).map((e) => e.anio)
-
-  const excel = () => excelAnexos({
-    nombre: `${multi ? `Balance 49-14 ${anios.length} años` : 'Balance 49-14'} ${contribuyente.ruc || ''} ${ejercicio}`,
-    mapa: L.mapa, ejercicios: L.ejercicios, filasBalance: balance, filasResultados: resultados, contribuyente, firmantes: F.firmantes
-  })
+  const nombre = `${varios ? `Balance 49-14 Anexos 1 y 2 ${anios.length} años` : 'Balance 49-14 Anexos 1 y 2'} ${contribuyente.ruc || ''} ${ejercicio}`
+  const datos = { nombre, mapa: L.mapa, ejercicios: L.ejercicios, filasBalance: balance, filasResultados: resultados, contribuyente, firmantes: F.firmantes }
 
   return (
-    <div className="q-sheet q-sheet--wide ct-sheet">
+    <div className="q-sheet q-sheet--wide ct-sheet bal-liso">
       <PageHead
-        title={multi ? `Balance 49/14 a ${anios.length} años` : 'Balance Resolución 49/14'}
-        lede={multi
-          ? `Anexo Nº 1 (Balance General) y Anexo Nº 2 (Estado de Resultados) de los ejercicios ${anios[anios.length - 1]} a ${anios[0]}, cada uno armado con los comprobantes y asientos cargados en ese año.`
-          : `Anexo Nº 1 (Balance General) y Anexo Nº 2 (Estado de Resultados) del ejercicio ${ejercicio}, comparados con ${ejercicio - 1}, con los rubros de la RG 49/14. Cada cuenta de tu plan va debajo del rubro que le corresponde.`}
+        title="Balance Anexos 1 y 2"
+        lede={varios
+          ? `Anexo Nº 1 (Balance General) y Anexo Nº 2 (Estado de Resultados) de la RG 49/14, de los ejercicios ${anios[anios.length - 1]} a ${anios[0]}, cada uno armado con los comprobantes y asientos de ese año.`
+          : `Anexo Nº 1 (Balance General) y Anexo Nº 2 (Estado de Resultados) de la RG 49/14 del ejercicio ${ejercicio}, comparados con ${ejercicio - 1}. Cada cuenta de tu plan va debajo del rubro que le corresponde.`}
         equation={[{ v: 'A' }, { op: '=' }, { v: 'P' }, { op: '+' }, { v: 'PN' }]}
         caption="ecuación patrimonial"
         status={L.comprobantes.status} />
 
       <DatosFirma contribuyente={contribuyente} {...F} />
 
-      {act.vacio && !(multi && conDatos.length) ? (
+      {act.vacio && !(varios && conDatos.length) ? (
         <Vacio titulo="Todavía no hay saldos">Cargá comprobantes o asientos del ejercicio {ejercicio} y los anexos se arman solos.</Vacio>
       ) : (
         <>
@@ -225,23 +245,152 @@ export function BalanceRG49({ multi = false }) {
             { label: 'A = P + PN', value: dif ? `Dif. ${gs(dif)}` : 'Cuadra', tone: dif ? 'err' : 'ok' }
           ]} />
           <div className="ct-toolbar">
-            {multi && (
-              <label className="ct-periodo">
-                <span className="q-label">Ejercicios</span>
-                <select className="q-input ct-select" value={cantidad} onChange={(e) => setCantidad(Number(e.target.value))}>
-                  {Array.from({ length: ANIOS_MAX - 4 }, (_, i) => i + 5).map((n) => <option key={n} value={n}>{n} años ({ejercicio - n + 1} a {ejercicio})</option>)}
-                </select>
-              </label>
-            )}
-            {!multi && !act.cerrado && <p className="bal-aviso" role="note">Falta el cierre para el ejercicio ({ejercicio}).</p>}
-            {multi && <p className="ct-hint">Con datos: {conDatos.length ? conDatos.slice().reverse().join(', ') : 'ningún ejercicio'}.</p>}
-            <div className="ct-toolbar__end inf-acciones">
-              <button type="button" className="q-btn q-btn--line" onClick={() => window.print()}><Printer size={16} strokeWidth={1.8} /> Imprimir</button>
-              <button type="button" className="q-btn q-btn--primary" onClick={excel}><Download size={16} strokeWidth={1.8} /> Excel</button>
+            <label className="ct-periodo">
+              <span className="q-label">Comparativo</span>
+              <select className="q-input ct-select" value={cantidad} onChange={(e) => setCantidad(Number(e.target.value))}>
+                <option value={2}>2 ejercicios ({ejercicio - 1} y {ejercicio})</option>
+                {Array.from({ length: ANIOS_MAX - 4 }, (_, i) => i + 5).map((n) => <option key={n} value={n}>{n} años ({ejercicio - n + 1} a {ejercicio})</option>)}
+              </select>
+            </label>
+            {!varios && !act.cerrado && <p className="bal-aviso" role="note">Falta el cierre para el ejercicio ({ejercicio}).</p>}
+            {varios && <p className="ct-hint">Con datos: {conDatos.length ? conDatos.slice().reverse().join(', ') : 'ningún ejercicio'}.</p>}
+            <div className="ct-toolbar__end">
+              <AccionesInforme onPdf={() => pdfAnexos12(datos)} onExcel={() => excelAnexos(datos)} onImprimir={() => window.print()} />
             </div>
           </div>
           <TablaAnexo titulo="Anexo Nº 1 · Balance General" filas={balance} anios={anios} />
           <TablaAnexo titulo="Anexo Nº 2 · Estado de Resultados" filas={resultados} anios={anios} />
+        </>
+      )}
+    </div>
+  )
+}
+
+/* ── Balance RG 49/14 completo (Anexos 1 a 6) ───────────────── */
+
+const ANEXOS = [
+  { n: 1, titulo: 'Balance General' },
+  { n: 2, titulo: 'Estado de Resultados' },
+  { n: 3, titulo: 'Flujo de Efectivo' },
+  { n: 4, titulo: 'Cambios del Patrimonio Neto' },
+  { n: 5, titulo: 'Notas' },
+  { n: 6, titulo: 'Revalúo y Depreciación' }
+]
+
+const CLASE_FILA = { grupo: 'bal-fila--grupo', subtotal: 'is-negrita bal-fila--sub', saldo: 'is-negrita bal-fila--grupo', total: 'ct-total' }
+
+function TablaFilas({ titulo, cabecera, filas, celdas, supra }) {
+  return (
+    <div className="q-card ct-card">
+      <h3 className="inf-card__titulo">{titulo}</h3>
+      <div className="ct-tabla-wrap">
+        <table className="q-table ct-tabla bal-anexo">
+          <thead>
+            {supra && <tr>{supra.map((g, i) => <th key={i} colSpan={g.span} className="ct-centro">{g.t}</th>)}</tr>}
+            <tr>{cabecera.map((c, i) => <th key={i} className={c.der ? 'ct-der' : ''}>{c.t}</th>)}</tr>
+          </thead>
+          <tbody>
+            {filas.map((f, i) => (f.tipo === 'grupo'
+              ? <tr key={i} className="bal-fila--grupo"><td colSpan={cabecera.length}>{f.texto}</td></tr>
+              : <tr key={i} className={CLASE_FILA[f.tipo] || ''}>{celdas(f)}</tr>))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+const tdMonto = (v, k) => <td key={k} className={`ct-num ${neg(v)}`}>{Math.round(v || 0) ? gs(v) : '—'}</td>
+
+export function BalanceRG49Completo() {
+  const { ejercicio, contribuyente, comprobantes, plan, activos } = useContable()
+  const anios = useMemo(() => [ejercicio, ejercicio - 1], [ejercicio])
+  const L = useBalances(anios)
+  const F = useFirmantes(contribuyente)
+  const [ver, setVer] = useState(1)
+  useImpresionHorizontal(ver === 6)
+  const balance = useMemo(() => filasRG49(L.mapa, L.ejercicios, 'balance'), [L.mapa, L.ejercicios])
+  const resultados = useMemo(() => filasRG49(L.mapa, L.ejercicios, 'resultados'), [L.mapa, L.ejercicios])
+  const anexo3 = useMemo(() => filasAnexo3(comprobantes.items, plan, ejercicio), [comprobantes.items, plan, ejercicio])
+  const anexo4 = useMemo(() => filasAnexo4(L.mapa, L.ejercicios), [L.mapa, L.ejercicios])
+  const firmasClave = JSON.stringify(F.firmantes)
+  const anexo5 = useMemo(() => bloquesAnexo5({ mapa: L.mapa, ejercicios: L.ejercicios, contribuyente, firmantes: F.firmantes }),
+      [L.mapa, L.ejercicios, contribuyente, firmasClave]) // eslint-disable-line react-hooks/exhaustive-deps
+  const anexo6 = useMemo(() => filasAnexo6(activos?.items || [], ejercicio), [activos?.items, ejercicio])
+  const act = L.ejercicios[0]
+  const dif = Math.round((act.tot.get('01') || 0) - (act.tot.get('02') || 0) - (act.tot.get('03') || 0))
+  const datos = {
+    nombre: `Balance 49-14 Anexos 1 a 6 ${contribuyente.ruc || ''} ${ejercicio}`,
+    mapa: L.mapa, ejercicios: L.ejercicios, filasBalance: balance, filasResultados: resultados,
+    anexo3, anexo4, anexo5, anexo6, contribuyente, firmantes: F.firmantes
+  }
+
+  return (
+    <div className="q-sheet q-sheet--wide ct-sheet bal-liso">
+      <PageHead
+        title="Balance RG 49/14 completo"
+        lede={`Los seis anexos de la RG 49/14 del ejercicio ${ejercicio}, comparados con ${ejercicio - 1}: Balance General, Estado de Resultados, Flujo de Efectivo, Cambios del Patrimonio Neto, Notas y Cuadro de Revalúo. Un PDF y un Excel con todo, en el formato del modelo.`}
+        equation={[{ v: 'A' }, { op: '=' }, { v: 'P' }, { op: '+' }, { v: 'PN' }]}
+        caption="ecuación patrimonial"
+        status={L.comprobantes.status} />
+
+      <DatosFirma contribuyente={contribuyente} {...F} campos={CAMPOS_FIRMA.map(([k]) => k)} />
+
+      {act.vacio ? (
+        <Vacio titulo="Todavía no hay saldos">Cargá comprobantes o asientos del ejercicio {ejercicio} y los anexos se arman solos.</Vacio>
+      ) : (
+        <>
+          <Figures items={[
+            { label: `Activo ${ejercicio}`, value: gs(act.tot.get('01')) },
+            { label: `Patrimonio neto ${ejercicio}`, value: gs(act.tot.get('03')) },
+            { label: 'Resultado del ejercicio', value: gs(act.tot.get('20')), tone: (act.tot.get('20') || 0) < 0 ? 'err' : 'ok' },
+            { label: 'A = P + PN', value: dif ? `Dif. ${gs(dif)}` : 'Cuadra', tone: dif ? 'err' : 'ok' }
+          ]} />
+          <div className="ct-toolbar">
+            {!act.cerrado && <p className="bal-aviso" role="note">Falta el cierre para el ejercicio ({ejercicio}).</p>}
+            <div className="ct-toolbar__end">
+              <AccionesInforme
+                pdfLabel="PDF · Anexos 1 a 6"
+                onPdf={() => pdfBalanceCompleto(datos)}
+                onExcel={() => excelBalanceCompleto(datos)}
+                onWord={() => descargarWordAnexo5(anexo5)}
+                onImprimir={() => window.print()} />
+            </div>
+          </div>
+          <nav className="bal-tabs" aria-label="Anexos">
+            {ANEXOS.map((a) => (
+              <button key={a.n} type="button" className={`bal-tab ${ver === a.n ? 'is-activo' : ''}`} aria-pressed={ver === a.n} onClick={() => setVer(a.n)}>
+                <span className="bal-tab__n">Anexo {a.n}</span>
+                <span className="bal-tab__t">{a.titulo}</span>
+              </button>
+            ))}
+          </nav>
+          {ver === 1 && <TablaAnexo titulo="Anexo Nº 1 · Balance General" filas={balance} anios={anios} />}
+          {ver === 2 && <TablaAnexo titulo="Anexo Nº 2 · Estado de Resultados" filas={resultados} anios={anios} />}
+          {ver === 3 && (
+            <TablaFilas titulo="Anexo Nº 3 · Estado de Flujo de Efectivo" filas={anexo3.filas}
+              cabecera={[{ t: 'Concepto' }, ...anios.map((a) => ({ t: a, der: true }))]}
+              celdas={(f) => [<td key="t" className={f.tipo === 'linea' ? 'bal-sangria' : ''}>{f.texto}</td>, ...f.valores.map(tdMonto)]} />
+          )}
+          {ver === 4 && (
+            <TablaFilas titulo="Anexo Nº 4 · Estado de Cambios del Patrimonio Neto" filas={anexo4.filas}
+              supra={[{ t: '', span: 1 }, { t: 'Capital', span: 1 }, { t: 'Reservas', span: 3 }, { t: 'Resultados', span: 2 }, { t: 'Patrimonio neto', span: 1 }]}
+              cabecera={[{ t: 'Cuentas' }, ...COLUMNAS_ANEXO4.map((c) => ({ t: c.t, der: true }))]}
+              celdas={(f) => [<td key="t" className={f.tipo === 'linea' ? 'bal-sangria' : ''}>{f.texto}</td>, ...COLUMNAS_ANEXO4.map((c) => tdMonto(f.valores[c.id], c.id))]} />
+          )}
+          {ver === 5 && (
+            <div className="q-card ct-card bal-doc__marco">
+              <VistaBloques bloques={anexo5.bloques} />
+            </div>
+          )}
+          {ver === 6 && (anexo6.hay ? (
+            <TablaFilas titulo={`Anexo Nº 6 · Cuadro de Revalúo y Depreciación · ${ejercicio}`} filas={[...anexo6.filas, { ...anexo6.total, tipo: 'total' }]}
+              cabecera={COLUMNAS_ANEXO6.map((c) => ({ t: c.t, der: c.monto || c.der }))}
+              celdas={(f) => COLUMNAS_ANEXO6.map((c) => (c.monto ? tdMonto(f[c.k], c.k) : <td key={c.k} className={c.der ? 'ct-num' : ''}>{f[c.k]}</td>))} />
+          ) : (
+            <Vacio titulo="Sin bienes del activo fijo">Cargá los bienes en Catastros › Bienes del activo fijo y el cuadro de revalúo se arma solo. El anexo sale igual, con la grilla vacía.</Vacio>
+          ))}
+          {ver === 3 && !anexo3.hay && <p className="ct-hint">Sin movimientos de caja o bancos en {ejercicio - 1} y {ejercicio}.</p>}
         </>
       )}
     </div>
@@ -290,7 +439,7 @@ export function Anexo5Notas() {
   const act = L.ejercicios[0]
 
   return (
-    <div className="q-sheet q-sheet--wide ct-sheet">
+    <div className="q-sheet q-sheet--wide ct-sheet bal-liso">
       <PageHead
         title="Anexo 5 · Notas a los estados contables"
         lede={`Notas a los estados financieros del ejercicio ${ejercicio} según la RG 49/14 y la RG DNIT 49/2026: datos de la entidad, políticas contables, composición comparativa de cada rubro, base fiscal del IRE y movimiento del patrimonio neto. Los importes salen de los libros.`}
@@ -302,9 +451,8 @@ export function Anexo5Notas() {
         <>
           <div className="ct-toolbar">
             <p className="ct-hint">Documento {anexo.documento}</p>
-            <div className="ct-toolbar__end inf-acciones">
-              <button type="button" className="q-btn q-btn--line" onClick={() => descargarPdfAnexo5(anexo)}><FileText size={16} strokeWidth={1.8} /> PDF</button>
-              <button type="button" className="q-btn q-btn--primary" onClick={() => descargarWordAnexo5(anexo)}><Download size={16} strokeWidth={1.8} /> Word</button>
+            <div className="ct-toolbar__end">
+              <AccionesInforme onPdf={() => descargarPdfAnexo5(anexo)} onWord={() => descargarWordAnexo5(anexo)} />
             </div>
           </div>
           <div className="q-card ct-card bal-doc__marco">

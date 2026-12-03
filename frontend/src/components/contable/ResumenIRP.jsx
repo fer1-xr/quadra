@@ -1,15 +1,14 @@
 import React, { useMemo, useState } from 'react'
-import { FileDown } from 'lucide-react'
 import PageHead, { Figures } from '../PageHead'
 import { useContable } from './ContableContext'
-import { MontoInput, Vacio } from './ui'
+import { MontoInput, Vacio, AccionesInforme } from './ui'
 import GraficoLineas from './GraficoLineas'
 import { gs, fechaCorta, MESES } from '../../services/contabilidad'
 import {
   resumenIRPRSP, resumenIRPRGC, historico, montoRenta, mesCorto, COLORES_ANIO,
   UMBRAL_IRP_RSP, TASA_IRP_RGC
 } from '../../services/reportes'
-import { nuevoPdf, tablaPdf, piePdf, subtituloPdf, graficoLineasPdf, asegurar, TINTA, TINTA_2, TINTA_3 } from './pdf'
+import { nuevoPdf, encabezadoPdf, tablaPdf, piePdf, subtituloPdf, graficoLineasPdf, asegurar, TINTA_2, TINTA_3 } from './pdf'
 import { destinoIrp } from '../../services/irp'
 import '../../styles/Reportes.css'
 
@@ -99,15 +98,7 @@ export default function ResumenIRP({ tipo = 'rsp' }) {
   const pdf = () => {
     const doc = nuevoPdf('portrait')
     const W = doc.internal.pageSize.getWidth()
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(15)
-    doc.setTextColor(TINTA)
-    doc.text(T.tituloPdf, W / 2, 18, { align: 'center' })
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(9)
-    doc.setTextColor(TINTA_2)
-    doc.text(`${T.subPdf} · importes en guaraníes${conIva ? ', sin IVA' : ''}`, W / 2, 23.5, { align: 'center' })
-    let y = 31
+    let y = encabezadoPdf(doc, { titulo: T.tituloPdf, lineas: [`${T.subPdf} · importes en guaraníes${conIva ? ', sin IVA' : ''}`] })
     y = tablaPdf(doc, y, {
       cols: [{ t: 'Razón social / nombres y apellidos', w: 3 }, { t: 'RUC', w: 1.1 }, { t: 'Desde', w: 1 }, { t: 'Hasta', w: 1 }, { t: 'Preparado por', w: 2 }],
       filas: [[contribuyente.razonSocial, contribuyente.ruc, fechaCorta(desde), fechaCorta(hasta), preparadoPor || '-']]
@@ -144,13 +135,13 @@ export default function ResumenIRP({ tipo = 'rsp' }) {
     const lineas = doc.splitTextToSize(AVISO, W - 28)
     const nota = doc.splitTextToSize(`¹ ${NOTA_DEDUCIBLES}`, W - 28)
     y = asegurar(doc, y + 2, 10 + lineas.length * 4 + nota.length * 3.6)
-    doc.setFont('helvetica', 'italic')
+    doc.setFont('times', 'italic')
     doc.setFontSize(8.5)
     doc.setTextColor(TINTA_2)
     doc.text('AVISO LEGAL:', 14, y)
     doc.text(lineas, 14, y + 4.5)
     y += 6 + lineas.length * 4
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('times', 'normal')
     doc.setFontSize(7.5)
     doc.setTextColor(TINTA_3)
     doc.text(nota, 14, y + 2)
@@ -176,7 +167,7 @@ export default function ResumenIRP({ tipo = 'rsp' }) {
           </label>
         )}
         <div className="rp-acciones">
-          <button type="button" className="q-btn q-btn--primary" onClick={pdf} disabled={sinMovimiento}><FileDown size={16} strokeWidth={1.8} /> Descargar PDF</button>
+          <AccionesInforme onPdf={pdf} disabled={sinMovimiento} />
         </div>
       </div>
 

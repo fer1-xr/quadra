@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react'
-import { Download, Printer, Plus, X, Landmark, Scale } from 'lucide-react'
+import { Plus, X, Landmark, Scale } from 'lucide-react'
 import PageHead, { Figures } from '../PageHead'
 import { useContable } from './ContableContext'
-import { PeriodoSelect, MontoInput, Vacio, exportarHojas } from './ui'
+import { PeriodoSelect, MontoInput, Vacio, exportarHojas, AccionesInforme } from './ui'
+import { nuevoPdf, encabezadoPdf, subtituloPdf, tablaPdf, piePdf, asegurar } from './pdf'
+import { PAPEL } from './libroPdf'
 import {
   armarDiario, armarMayor, gs, fechaCorta, n0, TIPOS, TIPOS_FISCALES, totalesDe, compararCodigos
 } from '../../services/contabilidad'
@@ -156,7 +158,7 @@ export function LibroIngresosEgresos() {
         <div className="ct-toolbar__end">
           <button type="button" className="q-btn q-btn--line" onClick={() => L.ir('ct-libro-ventas')}><Plus size={16} strokeWidth={1.8} /> Ingreso</button>
           <button type="button" className="q-btn q-btn--line" onClick={() => L.ir('ct-libro-compras')}><Plus size={16} strokeWidth={1.8} /> Egreso</button>
-          {todos.length > 0 && <button type="button" className="q-btn q-btn--line" onClick={() => descargarLibros(L, ['ct-ingresos-egresos'])}><Download size={16} strokeWidth={1.8} /> Excel</button>}
+          {todos.length > 0 && <AccionesInforme onExcel={() => descargarLibros(L, ['ct-ingresos-egresos'])} />}
         </div>
       </div>
       {!filas.length ? (
@@ -276,6 +278,51 @@ function Resultados({ L }) {
   )
 }
 
+/* ── estados en PDF, con el estilo de todos los informes ──── */
+
+const filasPdfEstado = (filas, det) => {
+  const cuerpo = []
+  const estilos = []
+  filas.forEach((f) => {
+    cuerpo.push([f.codigo, f.nombre, '', gs(f.saldo)])
+    estilos.push({ negrita: f.nivel <= 2, sangria: Math.max(0, f.nivel - 1) * 3, fondo: f.nivel === 1 ? PAPEL.grupo : undefined })
+    ;(det && f.nivel === 4 ? det.get(f.codigo) || [] : []).forEach((x) => {
+      cuerpo.push(['', x.detalle, gs(x.importe), ''])
+      estilos.push({ sangria: 12, tono: '#3a4a63' })
+    })
+  })
+  return { cuerpo, estilos }
+}
+
+const COLS_ESTADO = [{ t: 'Código', w: 1.1 }, { t: 'Cuenta', w: 4.6, sangria: true }, { t: 'Parcial', w: 1.3, der: true }, { t: 'Total', w: 1.3, der: true }]
+
+/** Balance General, Estado de Resultados y, con `inventario`, el detalle del Libro Inventario */
+export const pdfEstados = (L, { balance = true, resultados = true, det = null, titulo }) => {
+  const doc = nuevoPdf('portrait')
+  let y = encabezadoPdf(doc, { titulo, lineas: [`${L.contribuyente.razonSocial} · RUC ${L.contribuyente.ruc}`, `Ejercicio ${L.ejercicio} · al ${fechaCorta(cierreDe(L.ejercicio))} · en guaraníes`] })
+  const res = resultadoDe(L.tot)
+  if (balance) {
+    if (det) y = subtituloPdf(doc, y, 'Inventario detallado')
+    else y = subtituloPdf(doc, y, 'Balance General')
+    const a = filasPdfEstado(filasEstado(L.plan, L.tot, ['1', '2', '3']), det)
+    a.cuerpo.push(['', 'Resultado del ejercicio (a patrimonio)', '', gs(res)])
+    a.estilos.push({ tipo: 'subtotal' })
+    a.cuerpo.push(['', 'Total pasivo y patrimonio neto', '', gs((L.tot.get('2') || 0) + (L.tot.get('3') || 0) + res)])
+    a.estilos.push({ tipo: 'total', fondo: PAPEL.cabecera })
+    y = tablaPdf(doc, y, { cols: COLS_ESTADO, filas: a.cuerpo, estilos: a.estilos })
+  }
+  if (resultados) {
+    y = asegurar(doc, y + 2, 30)
+    y = subtituloPdf(doc, y, 'Estado de Resultados')
+    const r = filasPdfEstado(filasEstado(L.plan, L.tot, ['4', '5']))
+    r.cuerpo.push(['', res >= 0 ? 'Utilidad del ejercicio' : 'Pérdida del ejercicio', '', gs(res)])
+    r.estilos.push({ tipo: 'total', fondo: PAPEL.cabecera })
+    tablaPdf(doc, y, { cols: COLS_ESTADO, filas: r.cuerpo, estilos: r.estilos })
+  }
+  piePdf(doc, `${titulo} · ${L.contribuyente.razonSocial}`)
+  doc.save(`${titulo} ${L.contribuyente.ruc} ${L.ejercicio}.pdf`)
+}
+
 export function EstadosContables({ tipo }) {
   const L = useLibros()
   const balance = tipo === 'balance'
@@ -292,10 +339,10 @@ export function EstadosContables({ tipo }) {
         status={L.comprobantes.status} />
       <div className="ct-toolbar"><div className="ct-toolbar__end">
         {!vacio && (
-          <div className="inf-acciones">
-            <button type="button" className="q-btn q-btn--line" onClick={() => window.print()}><Printer size={16} strokeWidth={1.8} /> Imprimir</button>
-            <button type="button" className="q-btn q-btn--line" onClick={() => descargarLibros(L, ['ct-inventario'])}><Download size={16} strokeWidth={1.8} /> Excel</button>
-          </div>
+          <AccionesInforme
+            onPdf={() => pdfEstados(L, { balance, resultados: !balance, titulo: balance ? 'Balance General' : 'Estado de Resultados' })}
+            onExcel={() => descargarLibros(L, ['ct-inventario'])}
+            onImprimir={() => window.print()} />
         )}
       </div></div>
       {vacio
@@ -397,10 +444,11 @@ export function LibroInventario() {
         caption="inventario de cierre"
         status={L.comprobantes.status} />
       <div className="ct-toolbar"><div className="ct-toolbar__end">
-        <div className="inf-acciones">
-          <button type="button" className="q-btn q-btn--line" onClick={() => window.print()}><Printer size={16} strokeWidth={1.8} /> Imprimir</button>
-          <button type="button" className="q-btn q-btn--line" onClick={() => descargarLibros(L, ['ct-inventario'])}><Download size={16} strokeWidth={1.8} /> Excel</button>
-        </div>
+        <AccionesInforme
+          disabled={!filas.length}
+          onPdf={() => pdfEstados(L, { det, titulo: 'Libro Inventario y Balances' })}
+          onExcel={() => descargarLibros(L, ['ct-inventario'])}
+          onImprimir={() => window.print()} />
       </div></div>
 
       <p className="inf-solo-print">{L.contribuyente.razonSocial} · RUC {L.contribuyente.ruc} · Ejercicio {L.ejercicio}</p>

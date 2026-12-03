@@ -21,10 +21,10 @@ import ResumenIRP from './ResumenIRP'
 import {
   InfRetenciones, InfIngresosEgresos, InfActivos, InfRecibos, InfTimbrados, InfNumeracion, InfUsuarios, InfAuditoria, InfRG55, InfRevision
 } from './InformesVarios'
-import { FlujoEfectivo, FlujoEfectivoNic7, IndicesFinancieros, PuntoEquilibrio } from './InformesFinancieros'
+import { IndicesFinancieros, PuntoEquilibrio } from './InformesFinancieros'
 import ImportarExportar from './ImportarExportar'
 import Formulario145 from './Formulario145'
-import { BalanceSumasSaldos, BalanceRG49, Anexo5Notas } from './Balances'
+import { BalanceSumasSaldos, BalanceRG49, BalanceRG49Completo, Anexo5Notas } from './Balances'
 import '../../styles/Contabilidad.css'
 import '../../styles/InformesClasico.css'
 
@@ -75,12 +75,11 @@ export const VISTAS_CONTABLES = {
   'ct-rubricas': { titulo: 'Libros rubricados', grupo: 'Informes · Libros' },
   'ct-balance': { titulo: 'Balance General', grupo: 'Informes · Auxiliares' },
   'ct-resultados': { titulo: 'Estado de Resultados', grupo: 'Informes · Auxiliares' },
-  'ct-bal-sumas': { titulo: 'Balance de Sumas y Saldos', grupo: 'Informes · Balance General' },
-  'ct-bal-49': { titulo: 'Balance Resolución 49/14', grupo: 'Informes · Balance General' },
-  'ct-bal-5': { titulo: 'Balance 49/14 a 5 años', grupo: 'Informes · Balance General' },
+  'ct-bal-sumas': { titulo: 'Balance Impositivo', grupo: 'Informes · Balance General' },
+  'ct-bal-49': { titulo: 'Balance Anexos 1 y 2', grupo: 'Informes · Balance General' },
+  'ct-bal-5': { titulo: 'Balance Anexos 1 y 2', grupo: 'Informes · Balance General' },
+  'ct-bal-completo': { titulo: 'Balance RG 49/14 completo', grupo: 'Informes · Balance General' },
   'ct-anexo5': { titulo: 'Anexo 5 · Notas a los estados contables', grupo: 'Informes · Balance General' },
-  'ct-flujo-efectivo': { titulo: 'Estado de flujo de efectivo', grupo: 'Informes · Balance General' },
-  'ct-flujo-nic7': { titulo: 'Estado de flujos de efectivo NIC 7', grupo: 'Informes · Balance General' },
   'ct-fin-rentabilidad': { titulo: 'Índices de rentabilidad', grupo: 'Informes · Financieros' },
   'ct-fin-liquidez': { titulo: 'Liquidez y endeudamiento', grupo: 'Informes · Financieros' },
   'ct-fin-actividad': { titulo: 'Actividad y ciclo de efectivo', grupo: 'Informes · Financieros' },
@@ -149,9 +148,8 @@ function Vista({ vista }) {
     case 'ct-bal-sumas': return <BalanceSumasSaldos />
     case 'ct-bal-49': return <BalanceRG49 key={vista} />
     case 'ct-bal-5': return <BalanceRG49 key={vista} multi />
+    case 'ct-bal-completo': return <BalanceRG49Completo />
     case 'ct-anexo5': return <Anexo5Notas />
-    case 'ct-flujo-efectivo': return <FlujoEfectivo />
-    case 'ct-flujo-nic7': return <FlujoEfectivoNic7 />
     case 'ct-fin-rentabilidad':
     case 'ct-fin-liquidez':
     case 'ct-fin-actividad':

@@ -1,7 +1,6 @@
 import React from 'react'
-import { FileDown, FileSpreadsheet } from 'lucide-react'
 import PageHead, { Figures } from '../PageHead'
-import { Vacio, exportarHojas } from './ui'
+import { Vacio, exportarHojas, AccionesInforme } from './ui'
 import { gs, MESES } from '../../services/contabilidad'
 import { nuevoPdf, encabezadoPdf, cifrasPdf, tablaPdf, piePdf } from './pdf'
 import '../../styles/Reportes.css'
@@ -124,8 +123,7 @@ export default function Reporte({
       <div className="rp-filtros">
         {filtros}
         <div className="rp-acciones">
-          <button type="button" className="q-btn q-btn--primary" onClick={pdf} disabled={!datos.length}><FileDown size={16} strokeWidth={1.8} /> Descargar PDF</button>
-          <button type="button" className="q-btn q-btn--line" onClick={excel} disabled={!datos.length}><FileSpreadsheet size={16} strokeWidth={1.8} /> Excel</button>
+          <AccionesInforme onPdf={pdf} onExcel={excel} disabled={!datos.length} />
         </div>
       </div>
       {aviso && <p className="ct-hint is-warn" role="alert">{aviso}</p>}

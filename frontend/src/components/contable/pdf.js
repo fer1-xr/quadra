@@ -102,71 +102,121 @@ export const subtituloPdf = (doc, y, texto, nota) => {
 /** si no entra `necesita` mm, salta de página */
 export const asegurar = (doc, y, necesita) => {
   if (y + necesita <= alto(doc) - 16) return y
-  doc.addPage()
+  paginaNueva(doc)
   return 18
 }
 
+/** hoja nueva del mismo tamaño y orientación que la actual */
+export const paginaNueva = (doc, orientacion) => {
+  const w = ancho(doc)
+  const h = alto(doc)
+  const apaisada = orientacion ? orientacion === 'landscape' : w > h
+  doc.addPage('a4', apaisada ? 'landscape' : 'portrait')
+}
+
 /**
- * Tabla simple. cols: [{ t, w (proporción), der }]; filas: arrays de texto;
- * estilos por fila: { tipo: 'grupo' | 'subtotal' | 'total', tono, nota } (nota: segunda
- * línea chica bajo la primera columna).
+ * Tabla del estilo de los informes. cols: [{ t, w (proporción), der, sangria }];
+ * filas: arrays de texto; estilos por fila: { tipo: 'grupo' | 'subtotal' | 'total' | 'blanco',
+ * tono, nota (segunda línea chica bajo la primera columna), sangria (mm, en la columna con
+ * `sangria`), fondo (color de la fila) }.
+ * op: { supra: [{ t, span }] fila de grupos sobre la cabecera, letra (tamaño base),
+ *       mayusculas (cabecera en mayúsculas, por defecto sí) }.
  */
-export const tablaPdf = (doc, y, { cols, filas, estilos = [] }) => {
+export const tablaPdf = (doc, y, { cols, filas, estilos = [], supra, letra = 8.4, mayusculas = true }) => {
   const total = ancho(doc) - MARGEN * 2
   const suma = cols.reduce((s, c) => s + (c.w || 1), 0)
   const xs = []
   let acc = MARGEN
   cols.forEach((c) => { xs.push(acc); acc += ((c.w || 1) / suma) * total })
   const anchoCol = (i) => ((cols[i].w || 1) / suma) * total
-  const ALTO = 5.6
+  const ALTO = letra * 0.667
+  const letraCab = Math.min(7.6, letra - 0.6)
 
   const cabecera = () => {
+    doc.setFont('times', 'bold')
+    doc.setFontSize(letraCab)
+    const partes = cols.map((c, i) => doc.splitTextToSize(mayusculas ? c.t.toUpperCase() : c.t, anchoCol(i) - 2.4))
+    const lineas = Math.max(1, ...partes.map((p) => p.length))
+    const hSupra = supra ? 5 : 0
+    const h = 2.4 + lineas * letraCab * 0.42
     doc.setFillColor(PAPEL.cabecera)
-    doc.rect(MARGEN, y - 0.6, total, 6, 'F')
+    doc.rect(MARGEN, y - 0.6, total, hSupra + h + 0.6, 'F')
     doc.setDrawColor(TINTA)
     doc.setLineWidth(0.35)
     doc.line(MARGEN, y - 0.6, MARGEN + total, y - 0.6)
-    doc.setFont('times', 'bold')
-    doc.setFontSize(7.6)
     doc.setTextColor(TINTA)
-    cols.forEach((c, i) => doc.text(c.t.toUpperCase(), c.der ? xs[i] + anchoCol(i) - 1.5 : xs[i] + 1.5, y + 3.6, c.der ? { align: 'right' } : undefined))
+    if (supra) {
+      let k = 0
+      supra.forEach((g) => {
+        const x0 = xs[k]
+        const x1 = xs[k + g.span - 1] + anchoCol(k + g.span - 1)
+        if (g.t) {
+          doc.text(g.t.toUpperCase(), (x0 + x1) / 2, y + 3, { align: 'center' })
+          doc.setDrawColor(PAPEL.regla)
+          doc.setLineWidth(0.15)
+          doc.line(x0 + 1, y + 4.2, x1 - 1, y + 4.2)
+        }
+        k += g.span
+      })
+    }
+    const y0 = y + hSupra
+    partes.forEach((p, i) => p.forEach((l, k) => {
+      const ty = y0 + 3.1 + k * letraCab * 0.42 + (lineas - p.length) * letraCab * 0.42
+      doc.text(l, cols[i].der ? xs[i] + anchoCol(i) - 1.5 : xs[i] + 1.5, ty, cols[i].der ? { align: 'right' } : undefined)
+    }))
+    doc.setDrawColor(TINTA)
     doc.setLineWidth(0.15)
-    doc.line(MARGEN, y + 4.7, MARGEN + total, y + 4.7)
+    doc.line(MARGEN, y0 + h - 0.7, MARGEN + total, y0 + h - 0.7)
     doc.setLineWidth(0.35)
-    doc.line(MARGEN, y + 5.4, MARGEN + total, y + 5.4)
-    y += 6.4
+    doc.line(MARGEN, y0 + h, MARGEN + total, y0 + h)
+    y = y0 + h + 1
   }
   cabecera()
 
   filas.forEach((fila, n) => {
     const e = estilos[n] || {}
-    const alturaFila = e.nota ? 9.4 : ALTO
-    if (y + alturaFila > alto(doc) - 16) { doc.addPage(); y = 18; cabecera() }
+    if (e.tipo === 'blanco') { y += 1.6; return }
+    // los textos largos parten en hasta 3 renglones; los importes quedan en el primero
+    doc.setFont('times', e.tipo || e.negrita ? 'bold' : 'normal')
+    doc.setFontSize(e.tipo === 'total' ? letra + 0.4 : letra)
+    const partes = e.tipo === 'grupo' ? [] : fila.map((v, i) => (v === '' || v == null ? [] : cols[i].der
+      ? [String(v)]
+      : doc.splitTextToSize(String(v), anchoCol(i) - 3 - (cols[i].sangria ? e.sangria || 0 : 0)).slice(0, 3)))
+    const extra = Math.max(0, ...partes.map((p) => p.length - 1)) * letra * 0.4
+    const alturaFila = (e.nota ? ALTO + 3.8 : ALTO) + extra
+    if (y + alturaFila > alto(doc) - 16) { paginaNueva(doc); y = 18; cabecera() }
     if (e.tipo === 'grupo') {
-      doc.setFillColor(PAPEL.grupo)
+      doc.setFillColor(e.fondo || PAPEL.grupo)
       doc.rect(MARGEN, y - 0.6, total, alturaFila, 'F')
       doc.setFont('times', 'bold')
-      doc.setFontSize(8.6)
+      doc.setFontSize(letra + 0.2)
       doc.setTextColor(TINTA)
-      doc.text(String(fila[0] ?? ''), MARGEN + 1.5, y + 3.4)
+      doc.text(String(fila[0] ?? ''), MARGEN + 1.5, y + letra * 0.4)
       y += alturaFila
       return
     }
-    doc.setFont('times', e.tipo ? 'bold' : 'normal')
-    doc.setFontSize(e.tipo === 'total' ? 8.8 : 8.4)
+    if (e.fondo) {
+      doc.setFillColor(e.fondo)
+      doc.rect(MARGEN, y - 0.6, total, alturaFila, 'F')
+    }
+    doc.setFont('times', e.tipo || e.negrita ? 'bold' : 'normal')
+    doc.setFontSize(e.tipo === 'total' ? letra + 0.4 : letra)
     doc.setTextColor(e.tono || TINTA)
     fila.forEach((v, i) => {
       if (v === '' || v == null) return
-      const txt = doc.splitTextToSize(String(v), anchoCol(i) - 3)[0]
-      const ty = y + (e.nota && cols[i].der ? 5.4 : 3.6)
-      if (cols[i].der) doc.text(txt, xs[i] + anchoCol(i) - 1.5, ty, { align: 'right' })
-      else doc.text(txt, xs[i] + 1.5, ty)
+      const sang = cols[i].sangria ? e.sangria || 0 : 0
+      const ty = y + (e.nota && cols[i].der ? letra * 0.64 : letra * 0.43)
+      const negativo = cols[i].der && /^-/.test(String(v)) && !e.tono
+      if (negativo) doc.setTextColor(PAPEL.margen)
+      if (cols[i].der) doc.text(partes[i][0], xs[i] + anchoCol(i) - 1.5, ty, { align: 'right' })
+      else partes[i].forEach((l, k) => doc.text(l, xs[i] + 1.5 + sang, ty + k * letra * 0.4))
+      if (negativo) doc.setTextColor(e.tono || TINTA)
     })
     if (e.nota) {
       doc.setFont('helvetica', 'normal')
       doc.setFontSize(6.8)
       doc.setTextColor(TINTA_3)
-      doc.text(doc.splitTextToSize(String(e.nota), anchoCol(0) - 3)[0], xs[0] + 1.5, y + 7.4)
+      doc.text(doc.splitTextToSize(String(e.nota), anchoCol(0) - 3)[0], xs[0] + 1.5, y + extra + letra * 0.88)
     }
     doc.setDrawColor(e.tipo === 'total' ? TINTA : LINEA)
     doc.setLineWidth(e.tipo === 'total' ? 0.3 : 0.15)
@@ -178,6 +228,31 @@ export const tablaPdf = (doc, y, { cols, filas, estilos = [] }) => {
     y += alturaFila
   })
   return y + 4
+}
+
+/** líneas de firma repartidas a lo ancho: [{ nombre, rol, ruc }] */
+export const firmasPdf = (doc, y, firmas) => {
+  const lista = firmas.filter((f) => f && (f.nombre || f.rol))
+  if (!lista.length) return y
+  y = asegurar(doc, y, 30)
+  const W = ancho(doc) - MARGEN * 2
+  const w = W / lista.length
+  const yl = y + 16
+  lista.forEach((f, i) => {
+    const cx = MARGEN + w * i + w / 2
+    doc.setDrawColor(TINTA)
+    doc.setLineWidth(0.25)
+    doc.line(cx - Math.min(30, w / 2 - 6), yl, cx + Math.min(30, w / 2 - 6), yl)
+    doc.setFont('times', 'bold')
+    doc.setFontSize(8.6)
+    doc.setTextColor(TINTA)
+    doc.text(f.nombre || ' ', cx, yl + 4, { align: 'center' })
+    doc.setFont('times', 'normal')
+    doc.setFontSize(7.8)
+    doc.setTextColor(TINTA_2)
+    doc.text([f.rol, f.ruc ? `RUC ${f.ruc}` : ''].filter(Boolean).join(' · '), cx, yl + 8, { align: 'center' })
+  })
+  return yl + 14
 }
 
 /* ── gráfico de líneas ──────────────────────────────────────── */

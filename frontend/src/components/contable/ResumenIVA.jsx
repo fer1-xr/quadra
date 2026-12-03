@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react'
-import { FileDown, TrendingUp, TrendingDown } from 'lucide-react'
+import { TrendingUp, TrendingDown } from 'lucide-react'
 import PageHead, { Figures } from '../PageHead'
 import { useContable } from './ContableContext'
-import { Vacio } from './ui'
+import { Vacio, AccionesInforme } from './ui'
 import GraficoLineas from './GraficoLineas'
 import { gs, fechaCorta, hoyISO, MESES } from '../../services/contabilidad'
 import { resumenIVA, historico, mesesEntre, mesCorto, COLOR_INGRESOS, COLOR_GASTOS, COLORES_ANIO } from '../../services/reportes'
@@ -142,7 +142,7 @@ export default function ResumenIVA() {
           <input className="q-input" type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} aria-invalid={fechasMal} />
         </label>
         <div className="rp-acciones">
-          <button type="button" className="q-btn q-btn--primary" onClick={pdf} disabled={fechasMal || !r}><FileDown size={16} strokeWidth={1.8} /> Descargar PDF</button>
+          <AccionesInforme onPdf={pdf} disabled={fechasMal || !r} />
         </div>
       </div>
       {fechasMal && <p className="ct-hint is-warn" role="alert">La fecha desde tiene que ser anterior a la fecha hasta.</p>}

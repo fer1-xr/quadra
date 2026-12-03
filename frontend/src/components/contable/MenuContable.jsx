@@ -78,12 +78,9 @@ const MENUS = [
       {
         label: 'Balance General',
         items: [
-          { id: 'ct-bal-49', label: 'Balance Resolución 49/14', hint: 'Anexos 1 y 2, comparativo' },
-          { id: 'ct-bal-5', label: 'Balance 49/14 a 5 años', hint: 'o más ejercicios' },
-          { id: 'ct-bal-sumas', label: 'Balance Sumas y Saldos' },
-          { id: 'ct-flujo-efectivo', label: 'Estado de Flujo de Efectivo', hint: 'Anexo 3, método directo' },
-          { id: 'ct-flujo-nic7', label: 'Estado de Flujos de Efectivo NIIF', hint: 'NIC 7, directo o indirecto' },
-          { id: 'ct-anexo5', label: 'Anexo 5 – Notas', hint: 'Word y PDF' }
+          { id: 'ct-bal-49', label: 'Balance Anexos 1 y 2', hint: 'RG 49/14, comparativo de 2 a 12 años' },
+          { id: 'ct-bal-sumas', label: 'Balance Impositivo', hint: 'sumas y saldos, hoja horizontal' },
+          { id: 'ct-bal-completo', label: 'Balance RG 49/14 completo', hint: 'Anexos 1 a 6 en PDF y Excel' }
         ]
       },
       {
@@ -176,7 +173,7 @@ const LIBRO_CONTABLE = new Set(LIBROS.filter((l) => l.clase === 'contable').map(
 // a ellos se les muestra el registro simple de bienes (ct-bienes)
 const ACTIVO_FIJO = ['ct-activos', 'ct-revaluo', 'ct-inf-activos']
 // Informes → Balance General: para quien lleva contabilidad (Libro Inventario y Balances)
-const BALANCES = ['ct-bal-49', 'ct-bal-5', 'ct-bal-sumas', 'ct-flujo-efectivo', 'ct-flujo-nic7', 'ct-anexo5']
+const BALANCES = ['ct-bal-49', 'ct-bal-5', 'ct-bal-sumas', 'ct-bal-completo', 'ct-anexo5']
 // índices sobre ventas, costos y gastos: para quien lleva contabilidad
 const FINANCIEROS = ['ct-fin-rentabilidad', 'ct-fin-liquidez', 'ct-fin-actividad', 'ct-fin-equilibrio']
 

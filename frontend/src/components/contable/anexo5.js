@@ -4,7 +4,8 @@
  * movimientos salen de los libros del contribuyente (ver services/balances.js).
  * Se descarga en Word (.docx armado acá mismo, sin dependencias) y en PDF (jsPDF).
  */
-import jsPDF from 'jspdf'
+import { nuevoPdf, piePdf, paginaNueva, TINTA, TINTA_2 } from './pdf'
+import { PAPEL } from './libroPdf'
 import { gs, enLetras } from '../../services/contabilidad'
 import { filasRG49, movimientoRubro, periodoDe, nivel49 } from '../../services/balances'
 
@@ -435,94 +436,103 @@ export const descargarWordAnexo5 = (anexo) => descargarBlob(docxAnexo5(anexo), `
 
 /* ── PDF ────────────────────────────────────────────────────── */
 
-const MM = { margen: 20, ancho: 210, alto: 297 }
-const hex = (c) => `#${c || '1A1A1A'}`
+// colores de los títulos del Word, llevados a la tinta de todos los informes
+const TONOS = { '1F3864': TINTA, '2E5FAC': TINTA_2 }
+const tono = (c) => TONOS[c] || (c ? `#${c}` : TINTA)
 
-/** arma el PDF del Anexo 5 (devuelve el jsPDF) con el mismo contenido que el Word */
-export const pdfAnexo5 = ({ bloques, encabezado, pie }) => {
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
-  const util = MM.ancho - MM.margen * 2
-  let y = MM.margen
-  const nueva = () => { doc.addPage(); y = MM.margen }
-  const asegurar = (h) => { if (y + h > MM.alto - 18) nueva() }
-  const texto = (t, { size = 10, bold = false, color, align = 'left', antes = 1.2, despues = 2 } = {}) => {
-    doc.setFont('helvetica', bold ? 'bold' : 'normal')
-    doc.setFontSize(size)
-    doc.setTextColor(hex(color))
-    const lineas = doc.splitTextToSize(String(t || ''), util)
-    const alto = size * 0.42
+/**
+ * Dibuja los bloques del Anexo 5 en un jsPDF (con la paleta y las letras de los informes).
+ * op: { y (dónde empieza), margen, sinPortada (salta la carátula del Word) }
+ */
+export const dibujarAnexo5 = (doc, { bloques }, { y: y0 = 20, margen = 14, sinPortada = false } = {}) => {
+  const W = () => doc.internal.pageSize.getWidth()
+  const H = () => doc.internal.pageSize.getHeight()
+  const util = () => W() - margen * 2
+  let y = y0
+  const nueva = () => { paginaNueva(doc); y = 18 }
+  const hay = (h) => { if (y + h > H() - 18) nueva() }
+  const texto = (t, { size = 10, bold = false, color, align = 'left', antes = 1.2, despues = 2, serif = false } = {}) => {
+    doc.setFont('times', bold ? 'bold' : 'normal')
+    doc.setFontSize(size + (serif ? 0 : 0.6))
+    doc.setTextColor(tono(color))
+    const lineas = doc.splitTextToSize(String(t || ''), util())
+    const alto = size * 0.43
     y += antes
     lineas.forEach((l, i) => {
-      asegurar(alto)
-      if (align === 'both' && i < lineas.length - 1) doc.text(l, MM.margen, y + alto * 0.8, { maxWidth: util, align: 'justify' })
-      else if (align === 'center') doc.text(l, MM.ancho / 2, y + alto * 0.8, { align: 'center' })
-      else if (align === 'right') doc.text(l, MM.ancho - MM.margen, y + alto * 0.8, { align: 'right' })
-      else doc.text(l, MM.margen, y + alto * 0.8)
+      hay(alto)
+      if (align === 'both' && i < lineas.length - 1) doc.text(l, margen, y + alto * 0.8, { maxWidth: util(), align: 'justify' })
+      else if (align === 'center') doc.text(l, W() / 2, y + alto * 0.8, { align: 'center' })
+      else if (align === 'right') doc.text(l, W() - margen, y + alto * 0.8, { align: 'right' })
+      else doc.text(l, margen, y + alto * 0.8)
       y += alto
     })
     y += despues
   }
   const tabla = ({ cols, filas, cabecera }, kv) => {
     const suma = cols.reduce((s, c) => s + c.w, 0)
-    const ws = cols.map((c) => (c.w / suma) * util)
+    const ws = cols.map((c) => (c.w / suma) * util())
     const fila = (celdas, { negrita, fondo }) => {
-      doc.setFontSize(8)
+      doc.setFontSize(8.4)
       const partes = celdas.map((t, i) => {
-        doc.setFont('helvetica', negrita || (kv && i === 0) ? 'bold' : 'normal')
+        doc.setFont('times', negrita || (kv && i === 0) ? 'bold' : 'normal')
         return doc.splitTextToSize(String(t ?? ''), ws[i] - 3)
       })
-      const h = Math.max(...partes.map((p) => p.length)) * 3.5 + 2.4
-      asegurar(h)
-      let x = MM.margen
+      const h = Math.max(...partes.map((p) => p.length)) * 3.6 + 2.2
+      hay(h)
+      let x = margen
       partes.forEach((p, i) => {
-        if (fondo || (kv && i === 0)) { doc.setFillColor('#F2F2F2'); doc.rect(x, y, ws[i], h, 'F') }
-        doc.setDrawColor('#AAAAAA')
+        doc.setFillColor(fondo ? PAPEL.cabecera : kv && i === 0 ? PAPEL.grupo : '#ffffff')
+        doc.rect(x, y, ws[i], h, 'F')
+        doc.setDrawColor(PAPEL.regla)
         doc.setLineWidth(0.15)
         doc.rect(x, y, ws[i], h)
-        doc.setFont('helvetica', negrita || (kv && i === 0) ? 'bold' : 'normal')
-        doc.setTextColor('#1A1A1A')
+        doc.setFont('times', negrita || (kv && i === 0) ? 'bold' : 'normal')
+        doc.setTextColor(TINTA)
         p.forEach((l, k) => {
-          if (cols[i].der) doc.text(l, x + ws[i] - 1.5, y + 3.9 + k * 3.5, { align: 'right' })
-          else doc.text(l, x + 1.5, y + 3.9 + k * 3.5)
+          const ty = y + 3.8 + k * 3.6
+          if (cols[i].der) doc.text(l, x + ws[i] - 1.5, ty, { align: 'right' })
+          else doc.text(l, x + 1.5, ty)
         })
         x += ws[i]
       })
       y += h
     }
-    if (cabecera) fila(cabecera, { negrita: true, fondo: true })
+    if (cabecera) fila(cabecera.map((c) => String(c).toUpperCase()), { negrita: true, fondo: true })
     filas.forEach((f) => fila(f.celdas || f, { negrita: f.negrita }))
     y += 3
   }
+  let saltar = sinPortada
   bloques.forEach((x) => {
+    if (saltar) { if (x.t === 'salto') saltar = false; return }
     switch (x.t) {
-      case 'h1': asegurar(16); texto(x.text, { size: 14, bold: true, color: '1F3864', antes: 5, despues: 3 }); break
-      case 'h2': asegurar(14); texto(x.text, { size: 11.5, bold: true, color: '2E5FAC', antes: 3.5, despues: 1.5 }); break
-      case 'h3': asegurar(12); texto(x.text, { size: 10, bold: true, antes: 2.5, despues: 1.5 }); break
+      case 'h1': hay(16); texto(x.text, { size: 13.5, bold: true, color: '1F3864', antes: 5, despues: 1 }); doc.setDrawColor(TINTA); doc.setLineWidth(0.3); doc.line(margen, y, W() - margen, y); y += 2.5; break
+      case 'h2': hay(14); texto(x.text, { size: 11.2, bold: true, color: '2E5FAC', antes: 3.5, despues: 1.5 }); break
+      case 'h3': hay(12); texto(x.text, { size: 10, bold: true, antes: 2.5, despues: 1.5 }); break
       case 'p': texto(x.text, { size: x.size || 10, bold: x.bold, color: x.color, align: x.align, antes: x.antes ? x.antes / 56.7 : 0.6 }); break
       case 'espacio': y += 4; break
       case 'salto': nueva(); break
       case 'tabla': tabla(x); break
       case 'kv': tabla({ cols: [{ w: 3 }, { w: 6.6 }], filas: x.filas }, true); break
       case 'firma':
-        asegurar(30)
+        hay(30)
         y += 14
-        doc.setDrawColor('#1A1A1A')
-        doc.line(MM.ancho / 2 - 40, y, MM.ancho / 2 + 40, y)
+        doc.setDrawColor(TINTA)
+        doc.setLineWidth(0.25)
+        doc.line(W() / 2 - 40, y, W() / 2 + 40, y)
         y += 2
         x.lineas.forEach((l, i) => texto(l, { size: 10, bold: i === 0, align: 'center', antes: 0, despues: 0.5 }))
         break
       default:
     }
   })
-  const paginas = doc.getNumberOfPages()
-  for (let i = 1; i <= paginas; i++) {
-    doc.setPage(i)
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(8)
-    doc.setTextColor('#AAAAAA')
-    doc.text(encabezado, MM.ancho - MM.margen, 10, { align: 'right' })
-    doc.text(`Página ${i}  |  ${pie}`, MM.ancho / 2, MM.alto - 9, { align: 'center' })
-  }
+  return y
+}
+
+/** arma el PDF del Anexo 5 (devuelve el jsPDF) con el mismo contenido que el Word */
+export const pdfAnexo5 = (anexo) => {
+  const doc = nuevoPdf('portrait', { cuadricula: false })
+  dibujarAnexo5(doc, anexo, { y: 20, margen: 18 })
+  piePdf(doc, anexo.pie || 'Anexo 5 · Notas a los estados financieros')
   return doc
 }
 

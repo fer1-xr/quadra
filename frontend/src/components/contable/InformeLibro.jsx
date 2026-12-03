@@ -512,7 +512,7 @@ export default function InformeLibro({ lado }) {
               : aviso || (filas.length ? `${filas.length} comprobantes · ${hojas} ${hojas === 1 ? 'hoja' : 'hojas'}${rubricada ? ` (folios ${folio} a ${folio + hojas - 1})` : ''}` : 'Ningún comprobante con estos filtros.')}
           </p>
           <button type="button" className="q-btn q-btn--primary" onClick={onImprimir} disabled={!!fechasMal || !filas.length}><Printer size={16} strokeWidth={1.8} /> Imprimir</button>
-          <button type="button" className="q-btn q-btn--line" onClick={onExcel} disabled={!!fechasMal || !filas.length}><FileSpreadsheet size={16} strokeWidth={1.8} /> Exportar XLS</button>
+          <button type="button" className="q-btn q-btn--line" onClick={onExcel} disabled={!!fechasMal || !filas.length}><FileSpreadsheet size={16} strokeWidth={1.8} /> Excel</button>
           {rubricada && <button type="button" className="q-btn q-btn--ghost" onClick={() => ir('ct-rubricas')}><Stamp size={16} strokeWidth={1.8} /> PDF con rúbrica</button>}
         </footer>
       </section>

@@ -1,6 +1,5 @@
 import React, { useId } from 'react'
-import * as XLSX from 'xlsx'
-import { ChevronLeft, ChevronRight, UserRound, Clock, Pencil } from 'lucide-react'
+import { ChevronLeft, ChevronRight, UserRound, Clock, Pencil, FileDown, FileSpreadsheet, FileText, Printer } from 'lucide-react'
 import { MESES, analizarRuc, gs } from '../../services/contabilidad'
 import { useContable } from './ContableContext'
 import { SYNC_LABELS } from '../../services/useCloudCollection'
@@ -195,10 +194,27 @@ export function AsientoPreview({ lineas, titulo = 'Asiento que se registrará' }
 export const exportarExcel = (nombre, hoja, filas) => exportarHojas(nombre, [{ hoja, filas }])
 
 /** descarga un libro con varias hojas: [{ hoja, filas }] */
-export const exportarHojas = (nombre, hojas) => {
-  const wb = XLSX.utils.book_new()
-  hojas.forEach(({ hoja, filas }) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(filas), hoja.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31)))
-  XLSX.writeFile(wb, `${nombre}.xlsx`)
+export const exportarHojas = (nombre, hojas) => import('./estiloExcel')
+  .then((m) => m.excelHojas(nombre, hojas))
+  .catch((e) => {
+    console.error('No se pudo armar el Excel:', e)
+    window.alert('No se pudo generar el Excel. Probá de nuevo.')
+  })
+
+/**
+ * Botonera común de los informes: siempre en el mismo orden y con el mismo peso
+ * (PDF principal, luego Excel, Word e Imprimir). Solo se muestran los que reciben acción.
+ */
+export function AccionesInforme({ onPdf, onExcel, onWord, onImprimir, disabled = false, pdfLabel = 'Descargar PDF', children }) {
+  return (
+    <div className="inf-acciones">
+      {children}
+      {onPdf && <button type="button" className="q-btn q-btn--primary" onClick={onPdf} disabled={disabled}><FileDown size={16} strokeWidth={1.8} /> {pdfLabel}</button>}
+      {onExcel && <button type="button" className="q-btn q-btn--line" onClick={onExcel} disabled={disabled}><FileSpreadsheet size={16} strokeWidth={1.8} /> Excel</button>}
+      {onWord && <button type="button" className="q-btn q-btn--line" onClick={onWord} disabled={disabled}><FileText size={16} strokeWidth={1.8} /> Word</button>}
+      {onImprimir && <button type="button" className="q-btn q-btn--line" onClick={onImprimir} disabled={disabled}><Printer size={16} strokeWidth={1.8} /> Imprimir</button>}
+    </div>
+  )
 }
 
 export function Vacio({ titulo, children, accion }) {
