@@ -8,6 +8,7 @@ import { opcionesActividad } from '../SeleccionarContribuyente'
 import { enLibroIva, subtipoDe } from '../../services/irp'
 import { tomoActivo, usoDe, conEmision } from '../../services/rubricas'
 import '../../styles/InformeLibro.css'
+import { nombreReporte, periodoArchivo } from '../../services/nombreArchivo'
 
 /**
  * Informe del Libro Compras o Ventas: filtros, vista previa, controles antes de
@@ -400,7 +401,7 @@ export default function InformeLibro({ lado }) {
       else aoa.push(cols.map((c) => (c.monto ? l.r[c.k] : c.k === 'cambio' ? l.r.cambio : c.f(l.r))))
     })
     tot('TOTALES', sumar(filas))
-    exportarHojas(`${libro} ${contribuyente.ruc} ${o.desde} a ${o.hasta}`, [{ hoja: libro, filas: aoa }])
+    exportarHojas(nombreReporte('Libro', libro, contribuyente, periodoArchivo(o.desde, o.hasta)), [{ hoja: libro, filas: aoa }])
   }
 
   const restablecer = () => { setO({ ...OPCIONES, ...inicio, persona: '', actividad: contribuyente.actividad || actividades[0]?.id || '' }); setAviso('') }

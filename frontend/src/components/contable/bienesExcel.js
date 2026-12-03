@@ -7,6 +7,7 @@
  */
 import { GRUPOS_ACTIVO, tipoActivoDe, depreciacionDe } from '../../services/tiposActivo'
 import { faltaVfn2019, fechaCorta, n0 } from '../../services/contabilidad'
+import { nombreReporte } from '../../services/nombreArchivo'
 
 const solido = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } })
 const AZUL = solido('FF12326B')
@@ -249,7 +250,7 @@ export async function excelBienes(datos) {
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `Bienes del activo fijo ${datos.contribuyente.ruc || ''} ${datos.ejercicio}.xlsx`.replace(/\s+/g, ' ')
+  a.download = `${nombreReporte('Activo fijo', 'Bienes del activo fijo', datos.contribuyente, String(datos.ejercicio))}.xlsx`
   document.body.appendChild(a)
   a.click()
   a.remove()

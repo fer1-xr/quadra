@@ -8,6 +8,7 @@ import { gs, fechaCorta, hoyISO, MESES } from '../../services/contabilidad'
 import { resumenIVA, historico, mesesEntre, mesCorto, COLOR_INGRESOS, COLOR_GASTOS, COLORES_ANIO } from '../../services/reportes'
 import { nuevoPdf, encabezadoPdf, cifrasPdf, tablaPdf, piePdf, subtituloPdf, graficoLineasPdf, asegurar, TINTA_2 } from './pdf'
 import '../../styles/Reportes.css'
+import { nombreReporte, periodoArchivo } from '../../services/nombreArchivo'
 
 const ultimoDia = (y, m) => new Date(y, m, 0).getDate()
 const rango = (y, m1, m2) => ({ desde: `${y}-${String(m1).padStart(2, '0')}-01`, hasta: `${y}-${String(m2).padStart(2, '0')}-${ultimoDia(y, m2)}` })
@@ -116,7 +117,7 @@ export default function ResumenIVA() {
       doc.text('No hay comprobantes en los últimos cinco años.', 14, y)
     }
     piePdf(doc, `Resumen general de IVA · ${contribuyente.razonSocial}`)
-    doc.save(`Resumen de IVA ${contribuyente.ruc} ${desde} a ${hasta}.pdf`)
+    doc.save(`${nombreReporte('Resumen', 'IVA', contribuyente, periodoArchivo(desde, hasta))}.pdf`)
   }
 
   return (

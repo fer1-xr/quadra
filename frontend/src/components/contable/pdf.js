@@ -234,10 +234,11 @@ export const tablaPdf = (doc, y, { cols, filas, estilos = [], supra, letra = 8.4
 export const firmasPdf = (doc, y, firmas) => {
   const lista = firmas.filter((f) => f && (f.nombre || f.rol))
   if (!lista.length) return y
-  y = asegurar(doc, y, 26)
+  // las firmas pueden llegar hasta cerca del pie (la última línea queda 22 mm abajo de y)
+  if (y + 22 > alto(doc) - 13) { paginaNueva(doc); y = 18 }
   const W = ancho(doc) - MARGEN * 2
   const w = W / lista.length
-  const yl = y + 16
+  const yl = y + 14
   lista.forEach((f, i) => {
     const cx = MARGEN + w * i + w / 2
     doc.setDrawColor(TINTA)

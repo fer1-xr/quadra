@@ -7,6 +7,7 @@
  * Otros Tipos de Ajustes se generan con sus encabezados para completar a mano.
  */
 import { TIPOS, totalesDe } from './contabilidad'
+import { nombreReporte } from './nombreArchivo.js'
 
 /* motivos del instructivo (sección 2, «Definición de los Motivos») */
 export const MOTIVOS_INCLUSION = [
@@ -145,7 +146,7 @@ export async function descargarPlanilla145({ docs, contribuyente, periodo }) {
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `Planilla 145 ${contribuyente.ruc} ${periodo}.xlsx`.replace(/[\\/:*?"<>|]+/g, ' ')
+  a.download = `${nombreReporte('Planilla', '145', contribuyente, periodo)}.xlsx`
   document.body.appendChild(a)
   a.click()
   a.remove()

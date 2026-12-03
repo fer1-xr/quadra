@@ -7,6 +7,7 @@
  * se puede revisar o corregir en Excel.
  */
 import { CATEGORIAS_ACTIVO, CLASES_AVU, ANIO_LEY_6380 } from '../../services/contabilidad'
+import { nombreReporte } from '../../services/nombreArchivo'
 
 const GRIS = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9D9D9' } }
 const FINO = { style: 'thin', color: { argb: 'FF000000' } }
@@ -328,7 +329,7 @@ export async function excelCuadroDnit({ cuadro, anio, contribuyente }) {
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `Cuadro de depreciación ${contribuyente.ruc || ''} ${anio}.xlsx`.replace(/\s+/g, ' ').trim()
+  a.download = `${nombreReporte('Activo fijo', 'Cuadro de depreciación', contribuyente, String(anio))}.xlsx`
   document.body.appendChild(a)
   a.click()
   a.remove()

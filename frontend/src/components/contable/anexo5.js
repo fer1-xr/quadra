@@ -8,6 +8,7 @@ import { nuevoPdf, piePdf, paginaNueva, TINTA, TINTA_2 } from './pdf'
 import { PAPEL } from './libroPdf'
 import { gs, enLetras } from '../../services/contabilidad'
 import { filasRG49, movimientoRubro, periodoDe, nivel49 } from '../../services/balances'
+import { nombreReporte } from '../../services/nombreArchivo'
 
 /* ── contenido ──────────────────────────────────────────────── */
 
@@ -284,7 +285,8 @@ export const bloquesAnexo5 = ({ mapa, ejercicios, contribuyente, firmantes = {} 
     bloques: b,
     encabezado: `${razon} | RUC: ${ruc}   Notas a los Estados Financieros – Ejercicio ${anio}`,
     pie: `Res. Gral. N° 49/14 – DNIT | Documento: ${documento}`,
-    documento
+    documento,
+    archivo: nombreReporte('Balance', 'Anexo 5 Notas', razon || ruc, String(anio))
   }
 }
 
@@ -432,7 +434,7 @@ export const docxAnexo5 = ({ bloques, encabezado, pie }) => {
   ], DOCX_MIME)
 }
 
-export const descargarWordAnexo5 = (anexo) => descargarBlob(docxAnexo5(anexo), `${anexo.documento}.docx`)
+export const descargarWordAnexo5 = (anexo) => descargarBlob(docxAnexo5(anexo), `${anexo.archivo || anexo.documento}.docx`)
 
 /* ── PDF ────────────────────────────────────────────────────── */
 
@@ -536,4 +538,4 @@ export const pdfAnexo5 = (anexo) => {
   return doc
 }
 
-export const descargarPdfAnexo5 = (anexo) => pdfAnexo5(anexo).save(`${anexo.documento}.pdf`)
+export const descargarPdfAnexo5 = (anexo) => pdfAnexo5(anexo).save(`${anexo.archivo || anexo.documento}.pdf`)

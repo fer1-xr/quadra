@@ -5,6 +5,7 @@ import { useContable } from './ContableContext'
 import { Vacio, AccionesInforme, MontoInput } from './ui'
 import { calcularFormulario } from '../../services/formularios'
 import { liquidacionIre, CASILLAS_LIQUIDACION } from '../../services/liquidacionIre'
+import { nombreReporte } from '../../services/nombreArchivo'
 import { gs } from '../../services/contabilidad'
 import { ejerciciosRG49, filasRG49, sumasYSaldos, periodoDe } from '../../services/balances'
 import { filasAnexo3, filasAnexo4, filasAnexo6, COLUMNAS_ANEXO4, COLUMNAS_ANEXO6 } from '../../services/anexosRG49'
@@ -54,7 +55,7 @@ function useFirmantes(contribuyente) {
 }
 
 /** encabezado de los anexos: lo que falta se completa una vez y queda en la ficha del cliente */
-function DatosFirma({ contribuyente, firmantes, guardar, listo, campos = ['representante', 'contador', 'contadorRuc', 'auditor', 'auditorRuc'] }) {
+function DatosFirma({ contribuyente, firmantes, guardar, listo, empresa = false, campos = ['representante', 'contador', 'contadorRuc', 'auditor', 'auditorRuc', ...(empresa ? ['tipoSociedad', 'actividad', 'domicilio'] : [])] }) {
   const [abierto, setAbierto] = useState(false)
   const [form, setForm] = useState(null)
   const faltan = campos.filter((k) => !['auditor', 'auditorRuc'].includes(k) && !firmantes[k])
@@ -67,6 +68,11 @@ function DatosFirma({ contribuyente, firmantes, guardar, listo, campos = ['repre
         <p className="bal-firma__texto">
           <span className="bal-firma__quien"><strong>{contribuyente.razonSocial}</strong> · RUC {contribuyente.ruc}</span>
           <span>{resumen || 'Sin representante legal ni contador en la ficha del cliente.'}</span>
+          {empresa && (
+            <span className="bal-firma__empresa">
+              {[firmantes.tipoSociedad, firmantes.actividad && `Actividad: ${firmantes.actividad}`, firmantes.domicilio && `Domicilio fiscal: ${firmantes.domicilio}`].filter(Boolean).join(' · ') || 'Sin tipo de sociedad, actividad ni domicilio en la ficha del cliente.'}
+            </span>
+          )}
         </p>
         {!abierto && listo && (
           <button type="button" className={`q-btn ${faltan.length ? 'q-btn--primary' : 'q-btn--line'}`} onClick={abrir}>
@@ -127,7 +133,7 @@ export function BalanceSumasSaldos() {
         equation={[{ v: 'Debe' }, { op: '=' }, { v: 'Haber' }]}
         caption="sumas iguales"
         status={L.comprobantes.status} />
-      <DatosFirma contribuyente={contribuyente} {...F} />
+      <DatosFirma contribuyente={contribuyente} {...F} empresa />
       {ej.vacio ? (
         <Vacio titulo="Todavía no hay movimientos">Cargá comprobantes o asientos del ejercicio {ej.anio} y el balance se arma solo.</Vacio>
       ) : (
@@ -345,7 +351,7 @@ export function BalanceRG49({ multi = false }) {
   const [integrar, setIntegrar] = useState(() => localStorage.getItem('quadra_bal_liquidacion') === '1')
   const alternarIntegrar = (v) => { setIntegrar(v); localStorage.setItem('quadra_bal_liquidacion', v ? '1' : '0') }
   const Q = useLiquidacion(L, act, integrar)
-  const nombre = `${varios ? `Balance 49-14 Anexos 1 y 2 ${anios.length} años` : 'Balance 49-14 Anexos 1 y 2'}${integrar ? ' con liquidación IRE' : ''} ${contribuyente.ruc || ''} ${ejercicio}`
+  const nombre = nombreReporte('Balance', `RG 49-14 Anexos 1 y 2${integrar ? ' con liquidación IRE' : ''}`, contribuyente, varios ? `${anios[anios.length - 1]} a ${anios[0]}` : String(ejercicio))
   const datos = { nombre, mapa: L.mapa, ejercicios: L.ejercicios, filasBalance: balance, filasResultados: resultados, contribuyente, firmantes: F.firmantes, liquidacion: integrar ? Q.liq : null }
 
   return (
@@ -452,7 +458,7 @@ export function BalanceRG49Completo() {
   const act = L.ejercicios[0]
   const dif = Math.round((act.tot.get('01') || 0) - (act.tot.get('02') || 0) - (act.tot.get('03') || 0))
   const datos = {
-    nombre: `Balance 49-14 Anexos 1 a 6 ${contribuyente.ruc || ''} ${ejercicio}`,
+    nombre: nombreReporte('Balance', 'RG 49-14 Completo Anexos 1 a 6', contribuyente, String(ejercicio)),
     mapa: L.mapa, ejercicios: L.ejercicios, filasBalance: balance, filasResultados: resultados,
     anexo3, anexo4, anexo5, anexo6, contribuyente, firmantes: F.firmantes
   }

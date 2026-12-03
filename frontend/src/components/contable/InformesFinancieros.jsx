@@ -4,6 +4,7 @@ import Reporte from './Reporte'
 import GraficoLineas from './GraficoLineas'
 import { gs, MESES } from '../../services/contabilidad'
 import { basesFinancieras, filasIndices, serieMensual, equilibrio, formatoIndice } from '../../services/indicadores'
+import { nombreReporte } from '../../services/nombreArchivo'
 
 const MESES_CORTOS = MESES.map((m) => m.slice(0, 3))
 // los mismos tonos que los demás reportes de ventas y gastos
@@ -60,7 +61,7 @@ export function IndicesFinancieros({ tipo }) {
       ]}
       filas={a.vacio ? [] : conGrupos(filas, 'grupo')}
       lineas={pie(contribuyente, `Ejercicio ${ejercicio} comparado con ${ejercicio - 1}`)}
-      nombreArchivo={`${TITULOS[tipo]} ${contribuyente.ruc || ''} ${ejercicio}`}
+      nombreArchivo={nombreReporte('Informe financiero', TITULOS[tipo], contribuyente, String(ejercicio))}
       vacio={{ titulo: 'Todavía no hay datos', texto: `Cargá ventas, compras o asientos del ejercicio ${ejercicio} y los índices se calculan solos.` }}
       aviso={!a.vacio && tipo !== 'rentabilidad' && !a.apertura ? `No hay asiento de apertura ${ejercicio}: los saldos de activo, pasivo y patrimonio son solo los movimientos de este año.` : ''}
       despues={!a.vacio && tipo === 'rentabilidad' && ult >= 0 ? (
@@ -107,7 +108,7 @@ export function PuntoEquilibrio() {
       filas={meses}
       total={meses.length ? { mes: 'Total', ventas: e.ventas, variables: e.variables, fijos: e.fijos, punto: e.punto == null ? '' : Math.round(e.punto), resultado: e.utilidad } : null}
       lineas={pie(contribuyente, `Ejercicio ${ejercicio}`)}
-      nombreArchivo={`Punto de equilibrio ${contribuyente.ruc || ''} ${ejercicio}`}
+      nombreArchivo={nombreReporte('Informe financiero', 'Punto de equilibrio', contribuyente, String(ejercicio))}
       vacio={{ titulo: 'Todavía no hay datos', texto: `Cargá ventas y compras del ejercicio ${ejercicio}.` }}
       aviso={meses.length && e.punto == null ? 'Los costos variables son iguales o mayores que las ventas: con este margen no hay punto de equilibrio.' : ''}
       despues={meses.length ? (

@@ -10,6 +10,7 @@ import {
 } from '../../services/rubricas'
 import { libroPdf, armarLibro, textoPeriodo } from './libroPdf'
 import '../../styles/LibrosRubricados.css'
+import { nombreReporte, periodoArchivo } from '../../services/nombreArchivo'
 
 const ultimoDia = (y, m) => new Date(y, m, 0).getDate()
 const mm = (m) => String(m).padStart(2, '0')
@@ -138,7 +139,7 @@ function Emitir({ L, libro, r, guardar }) {
     try { return libroPdf(datos, opciones(u?.siguiente || 1)).hojas } catch { return 0 }
   }, [datos, conRubrica, cuadricula, r]) // eslint-disable-line react-hooks/exhaustive-deps
   const falta = u && hojas > u.disponibles
-  const nombreArchivo = `${libro.nombre} ${L.contribuyente.ruc} ${anual ? ej : `${desde.slice(0, 7)} a ${hasta.slice(0, 7)}`}.pdf`
+  const nombreArchivo = `${nombreReporte('Libro rubricado', libro.nombre, L.contribuyente, anual ? String(ej) : periodoArchivo(desde, hasta))}.pdf`
 
   const ver = () => {
     const { doc } = libroPdf(datos, opciones(u?.siguiente || 1))

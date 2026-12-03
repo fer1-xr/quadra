@@ -11,6 +11,7 @@ import { nuevoPdf, tablaPdf, firmasPdf, piePdf, asegurar, paginaNueva, TINTA, TI
 import { PAPEL } from './libroPdf'
 import { dibujarAnexo5 } from './anexo5'
 import { periodoDe } from '../../services/balances'
+import { nombreReporte } from '../../services/nombreArchivo'
 import { gs } from '../../services/contabilidad'
 import { COLUMNAS_ANEXO4, COLUMNAS_ANEXO6 } from '../../services/anexosRG49'
 
@@ -62,7 +63,7 @@ const recuadro = (doc, x, y, w, { rotulo, cabs, filas, altoValor = 6 }) => {
  * Título del anexo y recuadros de identificación, como en el modelo.
  * periodos: [{ desde, hasta }]; sinFirmantes: solo contribuyente y ejercicio.
  */
-export const encabezadoAnexo = (doc, { anexo, titulo, aviso, contribuyente, firmantes = {}, periodos, sinFirmantes }) => {
+export const encabezadoAnexo = (doc, { anexo, titulo, aviso, contribuyente, firmantes = {}, periodos, sinFirmantes, empresa }) => {
   const W = ancho(doc)
   const util = W - M * 2
   doc.setDrawColor(TINTA)
@@ -104,6 +105,14 @@ export const encabezadoAnexo = (doc, { anexo, titulo, aviso, contribuyente, firm
     recuadro(doc, M, y, w3, { rotulo: '3 - Representante legal', cabs: [{ t: 'Apellidos / nombres' }], filas: [[f.representante || '']] })
     recuadro(doc, M + w3 + gap, y, w3, { rotulo: '4 - Identificación del contador', cabs: [{ t: 'Apellidos / nombres', w: 1.7 }, { t: 'RUC' }], filas: [[f.contador || '', f.contadorRuc || '']] })
     y = recuadro(doc, M + (w3 + gap) * 2, y, w3, { rotulo: '5 - Identificación del auditor', cabs: [{ t: 'Apellidos / nombres', w: 1.7 }, { t: 'RUC' }], filas: [[f.auditor || '', f.auditorRuc || '']] }) + 2
+  }
+  if (empresa) {
+    const f = firmantes || {}
+    y = recuadro(doc, M, y, util, {
+      rotulo: '6 - Datos de la empresa',
+      cabs: [{ t: 'Tipo de sociedad', w: 1.2 }, { t: 'Actividad económica', w: 1.7 }, { t: 'Domicilio fiscal', w: 2.1 }],
+      filas: [[f.tipoSociedad || '', f.actividad || '', f.domicilio || '']]
+    }) + 2
   }
   doc.setDrawColor(TINTA)
   doc.setLineWidth(0.15)
@@ -227,7 +236,7 @@ const CAMPOS_SS = ['debe', 'haber', 'sDebe', 'sHaber', 'activo', 'pasivo', 'perd
 
 export function pdfSumasSaldos({ ss, contribuyente, anio, firmantes }) {
   const doc = nuevoPdf('landscape', LISO)
-  let y = encabezadoAnexo(doc, { anexo: 'Balance de sumas y saldos', titulo: 'Balance Impositivo', contribuyente, firmantes, periodos: [periodoDe(anio, contribuyente)] })
+  let y = encabezadoAnexo(doc, { anexo: 'Balance Impositivo', titulo: 'Balance de Sumas y Saldos', contribuyente, firmantes, periodos: [periodoDe(anio, contribuyente)], empresa: true })
   const cols = [
     { t: 'Código', w: 1.05 },
     { t: 'Descripción', w: 3.4 },
@@ -241,7 +250,7 @@ export function pdfSumasSaldos({ ss, contribuyente, anio, firmantes }) {
   y = tablaPdf(doc, y, { cols, filas, estilos, supra, letra: 7.8 })
   firmasPdf(doc, y + 2, firmasDe(firmantes))
   piePdf(doc, `Balance Impositivo ${anio} · ${contribuyente.razonSocial || ''} · RUC ${contribuyente.ruc || ''}`)
-  doc.save(`Balance impositivo ${contribuyente.ruc || ''} ${anio}.pdf`)
+  doc.save(`${nombreReporte('Balance', 'Sumas y Saldos', contribuyente, String(anio))}.pdf`)
 }
 
 /* ── Anexos 3, 4 y 6 ────────────────────────────────────────── */

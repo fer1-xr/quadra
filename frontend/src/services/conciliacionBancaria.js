@@ -17,6 +17,7 @@
  *   = saldo ajustado, que debe ser igual al saldo según el libro
  */
 import * as XLSX from 'xlsx'
+import { nombreReporte, fechaArchivo } from './nombreArchivo'
 
 /* ── utilidades ─────────────────────────────────────────────── */
 
@@ -539,7 +540,7 @@ export const descargarExcel = async (r, opts = {}) => {
   const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `Conciliación bancaria ${opts.cliente ? `${opts.cliente} ` : ''}${new Date().toISOString().slice(0, 10)}.xlsx`.replace(/[\\/:*?"<>|]/g, '')
+  a.download = `${nombreReporte('Conciliación', 'Bancaria', opts.cliente || '', `al ${fechaArchivo(new Date().toISOString().slice(0, 10))}`)}.xlsx`
   document.body.appendChild(a)
   a.click()
   a.remove()

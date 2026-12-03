@@ -6,6 +6,7 @@ import {
   numeroValido, timbradoValido, timbradoVigente, correlatividad
 } from '../../services/contabilidad'
 import { cargaIrp, destinoIrp, enLibroIva, etiquetaDoc, sinClasificar, subtipoDe } from '../../services/irp'
+import { nombreReporte, periodoArchivo } from '../../services/nombreArchivo'
 
 /* ── utilidades ─────────────────────────────────────────────── */
 
@@ -97,7 +98,7 @@ export function InfRetenciones() {
       filas={filas}
       total={todas.length ? { nombre: 'Total', base: sumar(todas, 'base'), monto: sumar(todas, 'monto') } : null}
       lineas={cabecera(contribuyente, periodoTxt(r.desde, r.hasta))}
-      nombreArchivo={`Retenciones ${contribuyente.ruc} ${r.desde} a ${r.hasta}`}
+      nombreArchivo={nombreReporte('Informe', 'Retenciones', contribuyente, periodoArchivo(r.desde, r.hasta))}
       vacio={{ titulo: 'Sin retenciones en el período', texto: 'Se cargan en Movimientos › Retenciones I.V.A.' }}
     />
   )
@@ -176,7 +177,7 @@ export function InfIngresosEgresos() {
       filas={filas}
       total={filas.length ? { nombre: res >= 0 ? 'Resultado (ganancia)' : 'Resultado (pérdida)', neto: res } : null}
       lineas={cabecera(contribuyente, periodoTxt(r.desde, r.hasta))}
-      nombreArchivo={`Ingresos y egresos ${contribuyente.ruc} ${r.desde} a ${r.hasta}`}
+      nombreArchivo={nombreReporte('Informe', 'Ingresos y egresos', contribuyente, periodoArchivo(r.desde, r.hasta))}
       orientacion="portrait"
       hojasExtra={[{ hoja: 'Por mes', filas: [['Mes', 'Ingresos netos', 'Egresos netos', 'Diferencia'], ...porMes.map((m) => [m.mes, m.ingresos, m.egresos, m.ingresos - m.egresos])] }]}
       vacio={{ titulo: 'Sin movimientos en el período', texto: 'Cargá compras y ventas en Movimientos.' }}
@@ -250,7 +251,7 @@ export function InfActivos() {
       filas={filas}
       total={filas.length ? { descripcion: 'Total', ...tot } : null}
       lineas={cabecera(contribuyente, `Ejercicio ${ejercicio}`)}
-      nombreArchivo={`Activo fijo ${contribuyente.ruc} ${ejercicio}`}
+      nombreArchivo={nombreReporte('Informe', 'Activo fijo', contribuyente, String(ejercicio))}
       vacio={{ titulo: 'Sin bienes', texto: 'Se cargan en Catastros › Revalúo & Depreciación › Bienes del activo fijo.' }}
     />
   )
@@ -328,7 +329,7 @@ export function InfRecibos({ tipo }) {
       filas={filas}
       total={datos.length ? { nombre: 'Total', monto: sumar(datos, 'monto') } : null}
       lineas={cabecera(contribuyente, periodoTxt(r.desde, r.hasta))}
-      nombreArchivo={`${titulo} ${contribuyente.ruc} ${r.desde} a ${r.hasta}`}
+      nombreArchivo={nombreReporte('Informe', titulo, contribuyente, periodoArchivo(r.desde, r.hasta))}
       vacio={{ titulo: 'Sin recibos en el período', texto: `Se cargan en Movimientos › Recibos › ${cobro ? 'De cobro' : 'De pago'}.` }}
     />
   )
@@ -439,7 +440,7 @@ export function InfRevision() {
       filas={filas}
       total={null}
       lineas={cabecera(contribuyente, periodoTxt(r.desde, r.hasta))}
-      nombreArchivo={`Revisión de documentos ${contribuyente.ruc} ${r.desde} a ${r.hasta}`}
+      nombreArchivo={nombreReporte('Informe', 'Revisión de documentos', contribuyente, periodoArchivo(r.desde, r.hasta))}
       vacio={{ titulo: 'Sin observaciones en el período', texto: 'Todo lo cargado pasa los controles. Los documentos se revisan al cambiar el período o los filtros.' }}
     />
   )
@@ -505,7 +506,7 @@ export function InfTimbrados() {
       filas={filas}
       total={null}
       lineas={cabecera(contribuyente, `Situación al ${fechaCorta(hoyISO())}`)}
-      nombreArchivo={`Timbrados ${contribuyente.ruc} ${hoyISO()}`}
+      nombreArchivo={nombreReporte('Informe', 'Timbrados', contribuyente, `al ${hoyISO().split('-').reverse().join('-')}`)}
       vacio={{ titulo: 'Sin timbrados', texto: 'Se cargan en Catastros › Timbrados.' }}
     />
   )
@@ -596,7 +597,7 @@ export function InfNumeracion() {
       filas={filas}
       total={null}
       lineas={cabecera(contribuyente, periodoTxt(r.desde, r.hasta))}
-      nombreArchivo={`Control de numeración ${contribuyente.ruc} ${r.desde} a ${r.hasta}`}
+      nombreArchivo={nombreReporte('Informe', 'Control de numeración', contribuyente, periodoArchivo(r.desde, r.hasta))}
       vacio={{ titulo: 'Sin documentos emitidos en el período', texto: 'Acá se controlan facturas, notas, recibos y retenciones que emitiste.' }}
     />
   )
@@ -664,7 +665,7 @@ export function InfUsuarios() {
       filas={filas}
       total={filas.length > 1 ? { usuario: 'Total', alta: sumar(filas, 'alta'), modificacion: sumar(filas, 'modificacion'), baja: sumar(filas, 'baja'), total: sumar(filas, 'total'), comp: sumar(filas, 'comp') } : null}
       lineas={cabecera(contribuyente, periodoTxt(r.desde, r.hasta))}
-      nombreArchivo={`Movimientos por usuarios ${contribuyente.ruc} ${r.desde} a ${r.hasta}`}
+      nombreArchivo={nombreReporte('Informe', 'Movimientos por usuarios', contribuyente, periodoArchivo(r.desde, r.hasta))}
       orientacion="portrait"
       hojasExtra={[{ hoja: 'Por día', filas: [['Usuario', 'Día', 'Altas', 'Modificaciones', 'Bajas'], ...porDia.map((d) => [d.usuario, fechaCorta(d.dia), d.alta, d.modificacion, d.baja])] }]}
       vacio={{ titulo: 'Sin movimientos registrados en el período', texto: NOTA_AUDITORIA }}
@@ -731,7 +732,7 @@ export function InfAuditoria() {
       filas={filas}
       total={null}
       lineas={cabecera(contribuyente, periodoTxt(r.desde, r.hasta))}
-      nombreArchivo={`Auditoría ${contribuyente.ruc} ${r.desde} a ${r.hasta}`}
+      nombreArchivo={nombreReporte('Informe', 'Auditoría', contribuyente, periodoArchivo(r.desde, r.hasta))}
       vacio={{ titulo: 'Sin movimientos registrados', texto: NOTA_AUDITORIA }}
     />
   )
@@ -804,7 +805,7 @@ export function InfRG55({ lado }) {
       filas={filas}
       total={filas.length ? { nombre: 'Totales', g10: sumar(filas, 'g10'), g5: sumar(filas, 'g5'), ex: sumar(filas, 'ex'), total: sumar(filas, 'total') } : null}
       lineas={cabecera(contribuyente, periodoTxt(r.desde, r.hasta))}
-      nombreArchivo={`${ventas ? 'RG55 Ventas e Ingresos' : 'RG55 Compras y Egresos'} ${contribuyente.ruc} ${r.desde} a ${r.hasta}`}
+      nombreArchivo={nombreReporte('Informe', ventas ? 'RG55 Ventas e Ingresos' : 'RG55 Compras y Egresos', contribuyente, periodoArchivo(r.desde, r.hasta))}
       vacio={{ titulo: 'Sin comprobantes en el período', texto: `Se cargan en Movimientos › ${ventas ? 'Ventas' : 'Compras'}.` }}
     />
   )

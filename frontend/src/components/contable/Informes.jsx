@@ -15,6 +15,7 @@ import { cargaIrp, enLibroIva } from '../../services/irp'
 import { casillas515, estructuraDe } from '../../services/formularios'
 import '../../styles/Informes.css'
 import '../../styles/Reportes.css'
+import { nombreReporte } from '../../services/nombreArchivo'
 
 /* ── datos comunes ──────────────────────────────────────────── */
 
@@ -109,7 +110,7 @@ export const NOMBRE_HOJA = {
 /** descarga un libro suelto o el paquete completo del ejercicio en un solo Excel */
 export const descargarLibros = (L, ids) => {
   const hojas = ids.filter((id) => HOJAS[id]).map((id) => ({ hoja: NOMBRE_HOJA[id], filas: [...encabezado(NOMBRE_HOJA[id], L), ...HOJAS[id](L)] }))
-  const nombre = ids.length === 1 ? `${NOMBRE_HOJA[ids[0]]} ${L.contribuyente.ruc} ${L.ejercicio}` : `Libros ${L.contribuyente.ruc} ${L.ejercicio}`
+  const nombre = nombreReporte('Libro', ids.length === 1 ? NOMBRE_HOJA[ids[0]] : 'Libros del ejercicio', L.contribuyente, String(L.ejercicio))
   exportarHojas(nombre, hojas)
 }
 
@@ -320,7 +321,7 @@ export const pdfEstados = (L, { balance = true, resultados = true, det = null, t
     tablaPdf(doc, y, { cols: COLS_ESTADO, filas: r.cuerpo, estilos: r.estilos })
   }
   piePdf(doc, `${titulo} · ${L.contribuyente.razonSocial}`)
-  doc.save(`${titulo} ${L.contribuyente.ruc} ${L.ejercicio}.pdf`)
+  doc.save(`${nombreReporte('Estado', titulo, L.contribuyente, String(L.ejercicio))}.pdf`)
 }
 
 export function EstadosContables({ tipo }) {

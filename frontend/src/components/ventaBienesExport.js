@@ -5,6 +5,7 @@
  * queda al vendedor y las normas aplicadas.
  */
 import { jsPDF } from 'jspdf'
+import { nombreReporte } from '../services/nombreArchivo'
 
 const n0 = (v) => Math.round(Number(v) || 0)
 const gs = (n) => n0(n).toLocaleString('es-PY')
@@ -95,7 +96,7 @@ export const informeVenta = (f, r) => {
   }
 }
 
-const nombreArchivo = (inf, f, ext) => `Venta ${inf.bien.toLowerCase()} Gs ${gs(f.monto)}.${ext}`.replace(/\s+/g, ' ')
+const nombreArchivo = (inf, f, ext) => `${nombreReporte('Cálculo', `Venta de ${inf.bien.toLowerCase()}`, '', `Gs ${gs(f.monto)}`)}.${ext}`
 
 /* ── PDF ────────────────────────────────────────────────────── */
 

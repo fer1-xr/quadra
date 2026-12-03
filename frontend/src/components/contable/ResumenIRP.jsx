@@ -11,6 +11,7 @@ import {
 import { nuevoPdf, encabezadoPdf, tablaPdf, piePdf, subtituloPdf, graficoLineasPdf, asegurar, TINTA_2, TINTA_3 } from './pdf'
 import { destinoIrp } from '../../services/irp'
 import '../../styles/Reportes.css'
+import { nombreReporte } from '../../services/nombreArchivo'
 
 const AVISO = 'Los valores presentados son estimaciones basadas en los comprobantes cargados al momento del cálculo y pueden variar conforme a cambios en la normativa fiscal o a ajustes en la información proporcionada. Este documento no reemplaza la liquidación final y tiene fines exclusivamente informativos.'
 const NOTA_DEDUCIBLES = 'Los importes deducibles corresponden a los comprobantes que cumplen con las regulaciones fiscales: los importados de Marangatu con la marca «Imputa IRP» y los cargados en Quadra, salvo los conceptos que no se deducen.'
@@ -146,7 +147,7 @@ export default function ResumenIRP({ tipo = 'rsp' }) {
     doc.setTextColor(TINTA_3)
     doc.text(nota, 14, y + 2)
     piePdf(doc, `${T.titulo} · ${contribuyente.razonSocial}`)
-    doc.save(`${T.archivo} ${contribuyente.ruc} ${anio}.pdf`)
+    doc.save(`${nombreReporte('Resumen', T.archivo.replace(/^Resumen /, ''), contribuyente, String(anio))}.pdf`)
   }
 
   const anios = Array.from({ length: 5 }, (_, i) => ejercicio - i)

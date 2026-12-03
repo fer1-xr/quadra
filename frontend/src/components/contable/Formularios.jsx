@@ -12,6 +12,7 @@ import { SYNC_LABELS } from '../../services/useCloudCollection'
 import { pdfFormulario, excelFormulario } from './formularioOficial'
 import '../../styles/AsientosManuales.css'
 import '../../styles/Reportes.css'
+import { nombreReporte } from '../../services/nombreArchivo'
 
 const ID_PERIODO = (clienteId, numero, periodo) => `f${numero}-${clienteId}-${periodo}`
 const SIN_DATOS = {}
@@ -101,7 +102,7 @@ export default function DescargaFormulario({ id, onCerrar }) {
         ...nombreDeclarante(contribuyente.razonSocial),
         mes,
         anio: String(anio),
-        archivo: `Formulario ${f.numero} ${contribuyente.ruc} ${nombrePeriodo}`
+        archivo: nombreReporte('Formulario', `${f.numero} ${f.nombre}`, contribuyente, nombrePeriodo)
       }
       if (formato === 'pdf') pdfFormulario(e, valores, cab)
       else await excelFormulario(e, valores, cab)

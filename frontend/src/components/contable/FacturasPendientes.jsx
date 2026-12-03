@@ -6,6 +6,7 @@ import { gs, fechaCorta, hoyISO } from '../../services/contabilidad'
 import { pendientesAl, TRAMOS, ORDEN_PENDIENTES } from '../../services/reportes'
 import { nuevoPdf, encabezadoPdf, cifrasPdf, tablaPdf, piePdf, subtituloPdf, asegurar } from './pdf'
 import '../../styles/Reportes.css'
+import { nombreReporte, fechaArchivo } from '../../services/nombreArchivo'
 
 // antigüedad = magnitud ordenada: un solo tono, de claro (reciente) a oscuro (más vieja)
 const TONOS = { corriente: '#a9cbf2', d30: '#6aa3e6', d60: '#2a78d6', d90: '#1a4f94' }
@@ -40,7 +41,7 @@ export default function FacturasPendientes({ lado }) {
   const nFacturas = personas.reduce((s, p) => s + p.facturas.length, 0)
   const tramos = Object.fromEntries(TRAMOS.map((t) => [t.id, personas.reduce((s, p) => s + p.facturas.filter((f) => f.tramo === t.id).reduce((a, f) => a + f.saldo, 0), 0)]))
   const filtros = [q && `${quien}: ${busca.trim()}`, min && `Con más de ${min} días`].filter(Boolean).join(' · ')
-  const nombreArchivo = `${titulo} ${contribuyente.ruc} al ${corte}`
+  const nombreArchivo = nombreReporte('Informe', titulo, contribuyente, `al ${fechaArchivo(corte)}`)
 
   const alternar = (ruc) => setAbiertos((s) => { const n = new Set(s); if (n.has(ruc)) n.delete(ruc); else n.add(ruc); return n })
   const todosAbiertos = personas.length > 0 && personas.every((p) => abiertos.has(p.ruc))

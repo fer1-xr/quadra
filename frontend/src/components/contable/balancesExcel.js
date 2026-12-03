@@ -9,6 +9,7 @@
 import { SUBTOTALES, periodoDe } from '../../services/balances'
 import { COLUMNAS_ANEXO4, COLUMNAS_ANEXO6 } from '../../services/anexosRG49'
 import { XL, descargarLibro, nuevoLibroExcel } from './estiloExcel'
+import { nombreReporte } from '../../services/nombreArchivo'
 
 const NUM = '#,##0;[Red]\\-#,##0;"-"'
 const PIE = 'Generado con Quadra'
@@ -58,7 +59,7 @@ const tramos = (n, partes) => {
  * Cabecera del anexo, como en el modelo: título, recuadros 1 (contribuyente) y 2 (ejercicio),
  * y 3, 4 y 5 (representante, contador y auditor). Devuelve la primera fila libre.
  */
-function cabecera(ws, n, { anexo, titulo, aviso, contribuyente, firmantes = {}, periodos, sinFirmantes }) {
+function cabecera(ws, n, { anexo, titulo, aviso, contribuyente, firmantes = {}, periodos, sinFirmantes, empresa }) {
   celda(ws, 1, 1, anexo.toUpperCase(), { size: 9, bold: true, color: XL.tinta3, h: 'center' }, n)
   celda(ws, 2, 1, titulo.toUpperCase(), { size: 13, bold: true, h: 'center', borde: { bottom: XL.doble } }, n)
   for (let k = 1; k <= n; k++) ws.getCell(2, k).border = { bottom: XL.doble }
@@ -104,6 +105,17 @@ function cabecera(ws, n, { anexo, titulo, aviso, contribuyente, firmantes = {}, 
     val(r, a1, b1, f.representante || '')
     val(r, a2, b2 - 1, f.contador || ''); val(r, b2, b2, f.contadorRuc || '')
     val(r, a3, b3 - 1, f.auditor || ''); val(r, b3, b3, f.auditorRuc || '')
+    r += 2
+  }
+  // 6: datos de la empresa
+  if (empresa) {
+    const f = firmantes || {}
+    const [[e1, g1], [e2, g2], [e3, g3]] = tramos(n, [0.24, 0.34, 0.42])
+    rotulo(r, 1, n, '6 - Datos de la empresa')
+    r++
+    cab(r, e1, g1, 'Tipo de sociedad'); cab(r, e2, g2, 'Actividad económica'); cab(r, e3, g3, 'Domicilio fiscal')
+    r++
+    val(r, e1, g1, f.tipoSociedad || ''); val(r, e2, g2, f.actividad || ''); val(r, e3, g3, f.domicilio || '')
     r += 2
   }
   return r
@@ -156,7 +168,7 @@ export function hojaSumasSaldos(wb, { ss, contribuyente, anio, firmantes }) {
   const n = 10
   const ws = nuevaHoja(wb, 'BALANCE IMPOSITIVO', { horizontal: true, n })
   ws.columns = [13, 40, 15, 15, 15, 15, 15, 15, 15, 15].map((width) => ({ width }))
-  let r = cabecera(ws, n, { anexo: 'Balance de sumas y saldos', titulo: 'Balance Impositivo', contribuyente, firmantes, periodos: [periodoDe(anio, contribuyente)] })
+  let r = cabecera(ws, n, { anexo: 'Balance Impositivo', titulo: 'Balance de Sumas y Saldos', contribuyente, firmantes, periodos: [periodoDe(anio, contribuyente)], empresa: true })
   titulos(ws, r, [
     { t: 'Código', desde: 1, hasta: 1 }, { t: 'Descripción', desde: 2, hasta: 2 },
     { t: 'Sumas', desde: 3, hasta: 4 }, { t: 'Saldos', desde: 5, hasta: 6 }, { t: 'Inventario', desde: 7, hasta: 8 }, { t: 'Resultados', desde: 9, hasta: 10 }
@@ -188,7 +200,7 @@ export function hojaSumasSaldos(wb, { ss, contribuyente, anio, firmantes }) {
 export async function excelSumasSaldos({ ss, contribuyente, anio, firmantes }) {
   const wb = await nuevoLibroExcel()
   hojaSumasSaldos(wb, { ss, contribuyente, anio, firmantes })
-  await descargarLibro(wb, `Balance impositivo ${contribuyente.ruc || ''} ${anio}`)
+  await descargarLibro(wb, nombreReporte('Balance', 'Sumas y Saldos', contribuyente, String(anio)))
 }
 
 /* ── Anexos 1 y 2: el mismo diseño que el PDF ───────────────── */
