@@ -1,5 +1,7 @@
 import { createContext, useContext } from 'react'
 import { supabase } from './supabaseClient'
+import { authService } from './authService'
+import { puede, avisarDenegado } from './permisos'
 
 /**
  * Historial de trabajo por contribuyente.
@@ -154,6 +156,11 @@ export async function listarHistorial(clienteId) {
 export async function eliminarDeHistorial(item) {
   const userId = await sesion()
   if (item.origen === 'nube') {
+    // la base no deja borrar sin el permiso, pero no avisa: se avisa acá
+    if (!puede(authService.getUser(), 'borrar')) {
+      avisarDenegado(['borrar'])
+      throw new Error('Tu usuario no tiene permiso para borrar registros.')
+    }
     const { error } = await supabase.from(TABLE).delete().eq('id', item.id)
     if (error) throw error
   } else {

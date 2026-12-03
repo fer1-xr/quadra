@@ -17,7 +17,7 @@ import '../../styles/Reportes.css'
 /* ── datos comunes ──────────────────────────────────────────── */
 
 /** Diario, Mayor y saldos jerárquicos del ejercicio, calculados una vez por hoja */
-function useLibros() {
+export function useLibros() {
   const ctx = useContable()
   const { comprobantes, ejercicio } = ctx
   const diario = useMemo(() => armarDiario(comprobantes.items, ejercicio), [comprobantes.items, ejercicio])

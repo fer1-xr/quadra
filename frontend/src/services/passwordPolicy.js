@@ -4,12 +4,15 @@
 
 export const PASSWORD_MIN = 10
 
+// Símbolos que acepta Supabase Auth (Policies → Password requirements)
+const SIMBOLO = /[!@#$%^&*()_+\-=[\]{};'\\:"|<>?,./`~]/
+
 export const PASSWORD_RULES = [
   { label: `${PASSWORD_MIN}+ caracteres`, test: (p) => p.length >= PASSWORD_MIN },
   { label: 'Una minúscula', test: (p) => /[a-z]/.test(p) },
   { label: 'Una mayúscula', test: (p) => /[A-Z]/.test(p) },
   { label: 'Un número', test: (p) => /\d/.test(p) },
-  { label: 'Un símbolo (- _ . @ # ! …)', test: (p) => /[^A-Za-z0-9\s]/.test(p) },
+  { label: 'Un símbolo (- _ . @ # ! …)', test: (p) => SIMBOLO.test(p) },
 ]
 
 export const STRENGTH_LABELS = ['Muy débil', 'Muy débil', 'Débil', 'Regular', 'Fuerte', 'Muy fuerte']

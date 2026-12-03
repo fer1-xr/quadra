@@ -14,6 +14,7 @@ import { Timbrados, Dependientes } from './Catastros'
 import { ActivosFijos, RevaluoDepreciacion, BienesRegistro } from './ActivosFijos'
 import { LibroInventario, EstadosContables, LibroIngresosEgresos } from './Informes'
 import InformeLibro from './InformeLibro'
+import LibrosRubricados from './LibrosRubricados'
 import FacturasPendientes from './FacturasPendientes'
 import ResumenIVA from './ResumenIVA'
 import ResumenIRP from './ResumenIRP'
@@ -25,6 +26,7 @@ import ImportarExportar from './ImportarExportar'
 import Formulario145 from './Formulario145'
 import { BalanceSumasSaldos, BalanceRG49, Anexo5Notas } from './Balances'
 import '../../styles/Contabilidad.css'
+import '../../styles/InformesClasico.css'
 
 /** vistas del sistema contable: id → { título, grupo } */
 export const VISTAS_CONTABLES = {
@@ -70,6 +72,7 @@ export const VISTAS_CONTABLES = {
   'ct-diario': { titulo: 'Libro Diario', grupo: 'Informes · Libros' },
   'ct-mayor': { titulo: 'Libro Mayor', grupo: 'Informes · Libros' },
   'ct-inventario': { titulo: 'Libro Inventario y Balances', grupo: 'Informes · Libros' },
+  'ct-rubricas': { titulo: 'Libros rubricados', grupo: 'Informes · Libros' },
   'ct-balance': { titulo: 'Balance General', grupo: 'Informes · Auxiliares' },
   'ct-resultados': { titulo: 'Estado de Resultados', grupo: 'Informes · Auxiliares' },
   'ct-bal-sumas': { titulo: 'Balance de Sumas y Saldos', grupo: 'Informes · Balance General' },
@@ -140,6 +143,7 @@ function Vista({ vista }) {
     case 'ct-plan': return <PlanCuentas />
     case 'ct-timbrados': return <Timbrados />
     case 'ct-inventario': return <LibroInventario />
+    case 'ct-rubricas': return <LibrosRubricados />
     case 'ct-balance': return <EstadosContables key={vista} tipo="balance" />
     case 'ct-resultados': return <EstadosContables key={vista} tipo="resultados" />
     case 'ct-bal-sumas': return <BalanceSumasSaldos />
@@ -164,7 +168,10 @@ export default function Contabilidad({ vista, contribuyente, onNavigate }) {
   return (
     <ContableProvider contribuyente={contribuyente} onNavigate={onNavigate}>
       <ErrorBoundary compacto resetKey={`${vista}-${contribuyente?.clienteId}`}>
-        <Vista vista={vista} />
+        {/* los informes, con presentación de libro clásico sobre papel cuadriculado */}
+        {String(VISTAS_CONTABLES[vista]?.grupo || '').startsWith('Informes')
+          ? <div className="ct-clasico"><Vista vista={vista} /></div>
+          : <Vista vista={vista} />}
       </ErrorBoundary>
     </ContableProvider>
   )

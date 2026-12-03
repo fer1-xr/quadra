@@ -5,34 +5,51 @@
  */
 import jsPDF from 'jspdf'
 import { gs } from '../../services/contabilidad'
+import { papelCuadriculado, PAPEL } from './libroPdf'
 
 export const TINTA = '#0b1b33'
 export const TINTA_2 = '#3a4a63'
 export const TINTA_3 = '#6b7a90'
 const LINEA = '#dce5f0'
 const GRILLA = '#e9edf2'
-const FONDO = '#f4f6f9'
 const MARGEN = 14
 
-export const nuevoPdf = (orientacion = 'portrait') => new jsPDF({ orientation: orientacion, unit: 'mm', format: 'a4' })
+/** hoja A4 sobre papel cuadriculado (cada hoja nueva trae el mismo fondo) */
+export const nuevoPdf = (orientacion = 'portrait', { cuadricula = true } = {}) => {
+  const doc = new jsPDF({ orientation: orientacion, unit: 'mm', format: 'a4' })
+  if (cuadricula) {
+    papelCuadriculado(doc, { margenRojo: MARGEN - 3 })
+    doc.internal.events.subscribe('addPage', () => papelCuadriculado(doc, { margenRojo: MARGEN - 3 }))
+  }
+  return doc
+}
 
 const ancho = (doc) => doc.internal.pageSize.getWidth()
 const alto = (doc) => doc.internal.pageSize.getHeight()
 
 /** título, contribuyente y período; devuelve la y donde sigue el contenido */
 export const encabezadoPdf = (doc, { titulo, lineas = [] }) => {
-  doc.setFont('helvetica', 'bold')
+  const W = ancho(doc)
+  // título de libro: entre reglas dobles, en serif
+  doc.setDrawColor(TINTA)
+  doc.setLineWidth(0.45)
+  doc.line(MARGEN, 10, W - MARGEN, 10)
+  doc.setLineWidth(0.15)
+  doc.line(MARGEN, 10.9, W - MARGEN, 10.9)
+  doc.setFont('times', 'bold')
   doc.setFontSize(16)
   doc.setTextColor(TINTA)
-  doc.text(titulo, MARGEN, 18)
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(9.5)
+  doc.text(titulo, MARGEN, 18.5)
+  doc.setFont('times', 'normal')
+  doc.setFontSize(10)
   doc.setTextColor(TINTA_2)
   lineas.forEach((l, i) => doc.text(l, MARGEN, 24.5 + i * 4.6))
   const y = 24.5 + lineas.length * 4.6
   doc.setDrawColor(TINTA)
-  doc.setLineWidth(0.4)
-  doc.line(MARGEN, y, ancho(doc) - MARGEN, y)
+  doc.setLineWidth(0.15)
+  doc.line(MARGEN, y - 0.9, W - MARGEN, y - 0.9)
+  doc.setLineWidth(0.45)
+  doc.line(MARGEN, y, W - MARGEN, y)
   return y + 7
 }
 
@@ -41,9 +58,15 @@ export const cifrasPdf = (doc, y, items) => {
   const w = (ancho(doc) - MARGEN * 2 - (items.length - 1) * 4) / items.length
   items.forEach((it, i) => {
     const x = MARGEN + i * (w + 4)
-    doc.setFillColor(FONDO)
-    doc.roundedRect(x, y, w, 20, 2, 2, 'F')
-    doc.setFont('helvetica', 'normal')
+    doc.setFillColor('#ffffff')
+    doc.setDrawColor(PAPEL.regla)
+    doc.setLineWidth(0.2)
+    doc.rect(x, y, w, 20, 'FD')
+    doc.setDrawColor(TINTA)
+    doc.setLineWidth(0.15)
+    doc.line(x + 3, y + 18.2, x + w - 3, y + 18.2)
+    doc.line(x + 3, y + 18.8, x + w - 3, y + 18.8)
+    doc.setFont('times', 'bold')
     doc.setFontSize(7.5)
     doc.setTextColor(TINTA_3)
     doc.text(it.label.toUpperCase(), x + 4, y + 6)
@@ -62,8 +85,8 @@ export const cifrasPdf = (doc, y, items) => {
 }
 
 export const subtituloPdf = (doc, y, texto, nota) => {
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(11)
+  doc.setFont('times', 'bold')
+  doc.setFontSize(12)
   doc.setTextColor(TINTA)
   doc.text(texto, MARGEN, y)
   if (nota) {
@@ -98,12 +121,18 @@ export const tablaPdf = (doc, y, { cols, filas, estilos = [] }) => {
   const ALTO = 5.6
 
   const cabecera = () => {
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(7)
-    doc.setTextColor(TINTA_3)
-    cols.forEach((c, i) => doc.text(c.t.toUpperCase(), c.der ? xs[i] + anchoCol(i) - 1.5 : xs[i] + 1.5, y + 3.6, c.der ? { align: 'right' } : undefined))
+    doc.setFillColor(PAPEL.cabecera)
+    doc.rect(MARGEN, y - 0.6, total, 6, 'F')
     doc.setDrawColor(TINTA)
-    doc.setLineWidth(0.3)
+    doc.setLineWidth(0.35)
+    doc.line(MARGEN, y - 0.6, MARGEN + total, y - 0.6)
+    doc.setFont('times', 'bold')
+    doc.setFontSize(7.6)
+    doc.setTextColor(TINTA)
+    cols.forEach((c, i) => doc.text(c.t.toUpperCase(), c.der ? xs[i] + anchoCol(i) - 1.5 : xs[i] + 1.5, y + 3.6, c.der ? { align: 'right' } : undefined))
+    doc.setLineWidth(0.15)
+    doc.line(MARGEN, y + 4.7, MARGEN + total, y + 4.7)
+    doc.setLineWidth(0.35)
     doc.line(MARGEN, y + 5.4, MARGEN + total, y + 5.4)
     y += 6.4
   }
@@ -114,17 +143,17 @@ export const tablaPdf = (doc, y, { cols, filas, estilos = [] }) => {
     const alturaFila = e.nota ? 9.4 : ALTO
     if (y + alturaFila > alto(doc) - 16) { doc.addPage(); y = 18; cabecera() }
     if (e.tipo === 'grupo') {
-      doc.setFillColor(FONDO)
+      doc.setFillColor(PAPEL.grupo)
       doc.rect(MARGEN, y - 0.6, total, alturaFila, 'F')
-      doc.setFont('helvetica', 'bold')
-      doc.setFontSize(8)
+      doc.setFont('times', 'bold')
+      doc.setFontSize(8.6)
       doc.setTextColor(TINTA)
       doc.text(String(fila[0] ?? ''), MARGEN + 1.5, y + 3.4)
       y += alturaFila
       return
     }
-    doc.setFont('helvetica', e.tipo ? 'bold' : 'normal')
-    doc.setFontSize(e.tipo === 'total' ? 8.2 : 7.8)
+    doc.setFont('times', e.tipo ? 'bold' : 'normal')
+    doc.setFontSize(e.tipo === 'total' ? 8.8 : 8.4)
     doc.setTextColor(e.tono || TINTA)
     fila.forEach((v, i) => {
       if (v === '' || v == null) return
@@ -140,7 +169,11 @@ export const tablaPdf = (doc, y, { cols, filas, estilos = [] }) => {
       doc.text(doc.splitTextToSize(String(e.nota), anchoCol(0) - 3)[0], xs[0] + 1.5, y + 7.4)
     }
     doc.setDrawColor(e.tipo === 'total' ? TINTA : LINEA)
-    doc.setLineWidth(e.tipo === 'total' ? 0.35 : 0.15)
+    doc.setLineWidth(e.tipo === 'total' ? 0.3 : 0.15)
+    if (e.tipo === 'total') {
+      doc.line(MARGEN, y - 0.6, MARGEN + total, y - 0.6)
+      doc.line(MARGEN, y + alturaFila - 1.1, MARGEN + total, y + alturaFila - 1.1)
+    }
     doc.line(MARGEN, y + alturaFila - 0.4, MARGEN + total, y + alturaFila - 0.4)
     y += alturaFila
   })
@@ -266,8 +299,11 @@ export const piePdf = (doc, texto) => {
   const emitido = new Date().toLocaleDateString('es-PY')
   for (let i = 1; i <= total; i++) {
     doc.setPage(i)
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(7.5)
+    doc.setDrawColor(TINTA)
+    doc.setLineWidth(0.2)
+    doc.line(MARGEN, alto(doc) - 11.5, ancho(doc) - MARGEN, alto(doc) - 11.5)
+    doc.setFont('times', 'italic')
+    doc.setFontSize(8)
     doc.setTextColor(TINTA_3)
     doc.text(`${texto} · Emitido el ${emitido} con Quadra`, MARGEN, alto(doc) - 8)
     doc.text(`Página ${i} de ${total}`, ancho(doc) - MARGEN, alto(doc) - 8, { align: 'right' })

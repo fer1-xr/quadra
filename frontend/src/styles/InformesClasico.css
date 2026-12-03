@@ -1,0 +1,133 @@
+/* ============================================================
+   QUADRA · Informes contables, estilo libro clásico
+   Papel cuadriculado de 5 mm (20 px), doble margen rojo, títulos en
+   serif, cabeceras entre reglas dobles y totales con doble subrayado.
+   Se aplica a todas las hojas del grupo «Informes» (.ct-clasico).
+   ============================================================ */
+
+.ct-clasico {
+  --cl-papel: #fffef9;
+  --cl-grilla: rgba(64, 140, 140, 0.11);
+  --cl-grilla-fuerte: rgba(64, 140, 140, 0.2);
+  --cl-margen: rgba(217, 83, 79, 0.55);
+  --cl-regla: rgba(11, 27, 51, 0.82);
+  --cl-col: rgba(70, 105, 125, 0.22);
+  --cl-cabecera: #edf4f1;
+  --cl-grupo: rgba(233, 242, 238, 0.85);
+  --cl-transporte: #f6f3e8;
+  display: contents;
+}
+:root[data-theme="dark"] .ct-clasico {
+  --cl-papel: #0c1a2c;
+  --cl-grilla: rgba(126, 232, 196, 0.06);
+  --cl-grilla-fuerte: rgba(126, 232, 196, 0.12);
+  --cl-margen: rgba(240, 138, 126, 0.4);
+  --cl-regla: rgba(231, 237, 245, 0.7);
+  --cl-col: rgba(231, 237, 245, 0.12);
+  --cl-cabecera: rgba(126, 232, 196, 0.07);
+  --cl-grupo: rgba(126, 232, 196, 0.05);
+  --cl-transporte: rgba(255, 236, 179, 0.06);
+}
+
+/* hoja de papel: tarjetas que contienen tablas de informe */
+:root .q-app .q-content .ct-clasico .q-card:has(.ct-tabla),
+:root .q-app .q-content .ct-clasico .q-card.ct-card {
+  position: relative;
+  background-color: var(--cl-papel);
+  background-image:
+    linear-gradient(var(--cl-grilla-fuerte) 1px, transparent 1px),
+    linear-gradient(90deg, var(--cl-grilla-fuerte) 1px, transparent 1px),
+    linear-gradient(var(--cl-grilla) 1px, transparent 1px),
+    linear-gradient(90deg, var(--cl-grilla) 1px, transparent 1px);
+  background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
+  background-position: -1px -1px;
+  border: 1px solid var(--cl-col);
+  border-radius: 4px;
+  box-shadow: 0 1px 0 rgba(11, 27, 51, 0.04), 0 10px 24px -18px rgba(11, 27, 51, 0.35);
+}
+:root .q-app .q-content .ct-clasico .q-card.ct-card { padding-left: 24px; }
+:root .q-app .q-content .ct-clasico .q-card:has(.ct-tabla):not(.ct-card) { padding-left: 30px; }
+/* doble margen rojo de los libros rayados */
+:root .q-app .q-content .ct-clasico .q-card:has(.ct-tabla)::before,
+:root .q-app .q-content .ct-clasico .q-card.ct-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 14px;
+  width: 4px;
+  border-left: 1px solid var(--cl-margen);
+  border-right: 1px solid var(--cl-margen);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* títulos en serif, como el rótulo de un libro */
+.ct-clasico .inf-card__titulo,
+.ct-clasico .inf-seccion__titulo,
+.ct-clasico .rp-graf__titulo {
+  font-family: var(--q-serif);
+  font-weight: 400;
+  font-size: 21px;
+  letter-spacing: 0.01em;
+  color: var(--q-ink);
+}
+.ct-clasico .inf-card__titulo { padding: 14px 18px 8px 10px; border-bottom: 3px double var(--cl-regla); margin: 0; }
+
+/* tablas */
+.q-app .q-content .ct-clasico .ct-tabla { background: transparent; }
+.q-app .q-content .ct-clasico .ct-tabla thead th {
+  font-family: var(--q-serif);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--q-ink);
+  background: var(--cl-cabecera);
+  border-top: 1.5px solid var(--cl-regla);
+  box-shadow: inset 0 -3px 0 -1.5px var(--cl-papel), inset 0 -4px 0 -1.5px var(--cl-regla);
+  border-bottom: 1.5px solid var(--cl-regla);
+  text-align: center;
+}
+.q-app .q-content .ct-clasico .ct-tabla thead th.ct-der { text-align: center; }
+.q-app .q-content .ct-clasico .ct-tabla td {
+  background: transparent;
+  border-bottom: 0;
+}
+.q-app .q-content .ct-clasico .ct-tabla tbody tr { background: transparent; }
+.q-app .q-content .ct-clasico .ct-tabla tbody tr:hover td { background: rgba(23, 71, 209, 0.045); }
+/* columnas separadas con reglas finas, como el rayado del libro */
+.q-app .q-content .ct-clasico .ct-tabla th + th,
+.q-app .q-content .ct-clasico .ct-tabla td + td { border-left: 1px solid var(--cl-col); }
+.ct-clasico .ct-tabla .ct-num { font-variant-numeric: tabular-nums lining-nums; }
+
+/* filas de rubro y totales */
+.q-app .q-content .ct-clasico .inf-estado .inf-n1 td {
+  font-family: var(--q-serif);
+  font-size: 15px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  background: var(--cl-grupo);
+  border-top: 1px solid var(--cl-regla);
+}
+.q-app .q-content .ct-clasico .inf-estado .inf-n1 td.ct-num { font-family: var(--q-mono); font-size: 12.5px; font-weight: 600; }
+.q-app .q-content .ct-clasico .ct-tabla tfoot td,
+.q-app .q-content .ct-clasico .ct-total td {
+  background: transparent;
+  font-weight: 650;
+  border-top: 1.5px solid var(--cl-regla);
+  border-bottom: 4px double var(--cl-regla);
+}
+.q-app .q-content .ct-clasico .ct-tabla tfoot td:first-child,
+.q-app .q-content .ct-clasico .ct-total td:first-child { font-family: var(--q-serif); font-size: 15px; font-weight: 400; letter-spacing: 0.03em; }
+
+/* libro diario: cada asiento con su línea de cabecera */
+.q-app .q-content .ct-clasico .ct-diario__cab td { background: var(--cl-grupo); border-top: 1px solid var(--cl-col); }
+.q-app .q-content .ct-clasico .ct-diario .ct-haber { font-style: italic; }
+
+/* cifras en tarjetas: una regla doble abajo, como un saldo */
+.ct-clasico .q-figures { border-bottom: 3px double var(--q-rule, var(--q-line)); padding-bottom: 10px; }
+
+@media print {
+  .ct-clasico .q-card:has(.ct-tabla), .ct-clasico .q-card.ct-card { box-shadow: none; }
+}

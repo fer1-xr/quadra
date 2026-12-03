@@ -9,6 +9,7 @@ import '../styles/GestionClientes.css'
 import CampoDnit from './CampoDnit'
 import { rucDnitExacto } from '../services/rucDnit'
 import { planDe, clientesDisponibles, clientesRestringidos, esMiembro } from '../services/planes'
+import { puede } from '../services/permisos'
 
 // Impuestos vigentes en Paraguay
 export const TIPOS_IMPUESTO = [
@@ -62,6 +63,8 @@ function GestionClientes({ user, onTrabajar, onVerPlanes }) {
   const sinCupo = clientesDisponibles(user, clientes.length) <= 0
   // un funcionario con clientes asignados no ve toda la cartera ni agrega clientes
   const soloAsignados = clientesRestringidos(user)
+  // el administrador puede quitarle a un funcionario el alta, cambio y baja de clientes
+  const gestionaClientes = puede(user, 'clientes')
   const [mostrarFormulario, setMostrarFormulario] = useState(false)
   const [editandoId, setEditandoId] = useState(null)
   const [busqueda, setBusqueda] = useState('')
@@ -503,7 +506,7 @@ function GestionClientes({ user, onTrabajar, onVerPlanes }) {
           <p>Ves los clientes que te asignaron en tu estudio. Para sumar un cliente, pedíselo a quien administra el estudio.</p>
         </div>
       )}
-      {!mostrarFormulario && !sinCupo && !soloAsignados && (
+      {!mostrarFormulario && !sinCupo && !soloAsignados && gestionaClientes && (
         <button className="btn btn-add-cliente" onClick={() => setMostrarFormulario(true)}>
           <Plus size={16} strokeWidth={1.8} /> Agregar Cliente
         </button>
@@ -611,20 +614,24 @@ function GestionClientes({ user, onTrabajar, onVerPlanes }) {
                         <LogIn size={14} strokeWidth={1.8} />
                       </button>
                     )}
-                    <button
-                      className="btn-accion btn-editar"
-                      onClick={() => editarCliente(cliente)}
-                      title="Editar cliente"
-                    >
-                      <Pencil size={14} strokeWidth={1.8} />
-                    </button>
-                    <button
-                      className="btn-accion btn-eliminar"
-                      onClick={() => eliminarCliente(cliente.id)}
-                      title="Eliminar cliente"
-                    >
-                      <X size={14} strokeWidth={1.8} />
-                    </button>
+                    {gestionaClientes && (
+                      <>
+                        <button
+                          className="btn-accion btn-editar"
+                          onClick={() => editarCliente(cliente)}
+                          title="Editar cliente"
+                        >
+                          <Pencil size={14} strokeWidth={1.8} />
+                        </button>
+                        <button
+                          className="btn-accion btn-eliminar"
+                          onClick={() => eliminarCliente(cliente.id)}
+                          title="Eliminar cliente"
+                        >
+                          <X size={14} strokeWidth={1.8} />
+                        </button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}

@@ -9,9 +9,10 @@ import {
 } from '../services/estudio'
 import { validarContrasena } from '../services/passwordPolicy'
 import { errorFoto, prepararFoto } from '../services/fotoPerfil'
+import { ACCIONES, PERFILES, normalizar, perfilDe, resumenPermisos } from '../services/permisos'
 import '../styles/EquipoEstudio.css'
 
-const VACIO = { nombre: '', email: '', cargo: '', password: '', todos: true, clientes: [], contable: true, avatar: null }
+const VACIO = { nombre: '', email: '', cargo: '', password: '', todos: true, clientes: [], contable: true, avatar: null, permisos: normalizar(null) }
 
 // Foto del funcionario, o sus iniciales si no tiene
 function Avatar({ nombre, url, chica }) {
@@ -202,7 +203,8 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
       password: '',
       todos: !Array.isArray(m.clientes),
       clientes: Array.isArray(m.clientes) ? m.clientes : [],
-      contable: m.contable
+      contable: m.contable,
+      permisos: normalizar(m.permisos)
     })
   }
 
@@ -235,7 +237,8 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
       nombre: form.nombre.trim(),
       cargo: form.cargo.trim(),
       clientes: form.todos ? null : form.clientes,
-      contable: form.contable
+      contable: form.contable,
+      permisos: form.permisos
     }
     if (form.modo === 'nuevo' ? form.avatar : form.avatar !== form.avatarOriginal) datos.avatar_url = form.avatar
     try {
@@ -452,9 +455,9 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
                 )}
               </section>
 
-              {plan.contable && (
-                <section className="q-equipo__seccion" aria-labelledby="sec-permisos">
-                  <h3 id="sec-permisos">Permisos</h3>
+              <section className="q-equipo__seccion" aria-labelledby="sec-permisos">
+                <h3 id="sec-permisos">Permisos</h3>
+                {plan.contable && (
                   <label className="q-equipo__switch">
                     <span>
                       <strong>Sistema contable</strong>
@@ -463,8 +466,40 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
                     <input type="checkbox" role="switch" checked={form.contable} onChange={(e) => cambiar('contable', e.target.checked)} />
                     <i aria-hidden="true" />
                   </label>
-                </section>
-              )}
+                )}
+
+                <div className="q-equipo__permisos-head">
+                  <span className="q-label" id="perfil-permisos">Qué puede hacer con los datos</span>
+                  <div className="q-equipo__segmento is-chico" role="radiogroup" aria-labelledby="perfil-permisos">
+                    {PERFILES.map((p) => {
+                      const on = perfilDe(form.permisos) === p.id
+                      return (
+                        <label key={p.id} className={on ? 'is-on' : ''}>
+                          <input type="radio" name="perfil-permisos" checked={on} onChange={() => cambiar('permisos', { ...p.permisos })} />
+                          {p.titulo}
+                        </label>
+                      )
+                    })}
+                    {perfilDe(form.permisos) === 'personalizado' && (
+                      <label className="is-on"><input type="radio" name="perfil-permisos" checked readOnly />Personalizado</label>
+                    )}
+                  </div>
+                </div>
+                {ACCIONES.map((a) => (
+                  <label key={a.id} className="q-equipo__switch is-acceso">
+                    <span>
+                      <strong>{a.titulo}</strong>
+                      <small>{a.detalle}</small>
+                    </span>
+                    <input type="checkbox" role="switch" checked={form.permisos[a.id]}
+                      onChange={(e) => cambiar('permisos', { ...form.permisos, [a.id]: e.target.checked })} />
+                    <i aria-hidden="true" />
+                  </label>
+                ))}
+                <p className="q-equipo__nota">
+                  Siempre puede consultar e imprimir los datos de sus clientes. Lo que no tenga permitido no se guarda y Quadra le avisa.
+                </p>
+              </section>
             </div>
 
             <aside className="q-equipo__resumen" aria-label="Resumen del usuario">
@@ -503,6 +538,10 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
                     <dd>{form.contable ? 'Habilitado' : 'Sin acceso'}</dd>
                   </div>
                 )}
+                <div>
+                  <dt>Permisos</dt>
+                  <dd>{resumenPermisos(form.permisos)}</dd>
+                </div>
                 {form.modo === 'nuevo' && (
                   <div>
                     <dt>Usuarios del plan</dt>
@@ -567,7 +606,7 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
           <div className="q-equipo__tabla-wrap">
             <table className="q-table q-equipo__tabla">
               <thead>
-                <tr><th>Usuario</th><th>Clientes</th>{plan.contable && <th>Contable</th>}<th>Estado</th><th><span className="q-sr">Acciones</span></th></tr>
+                <tr><th>Usuario</th><th>Clientes</th>{plan.contable && <th>Contable</th>}<th>Permisos</th><th>Estado</th><th><span className="q-sr">Acciones</span></th></tr>
               </thead>
               <tbody>
                 {miembros.map((m) => (
@@ -583,6 +622,7 @@ function EquipoEstudio({ user, onUserUpdate, onVerPlanes }) {
                     </td>
                     <td><ClientesDe miembro={m} clientes={clientes} /></td>
                     {plan.contable && <td>{m.contable ? 'Habilitado' : <span className="q-equipo__ninguno">Sin acceso</span>}</td>}
+                    <td className="q-equipo__permisos-celda">{resumenPermisos(m.permisos)}</td>
                     <td><span className={`q-tag ${m.activo ? 'is-ok' : 'is-off'}`}>{m.activo ? 'Activo' : 'Suspendido'}</span></td>
                     <td>
                       <div className="q-equipo__btns">

@@ -6,6 +6,7 @@ import { Vacio, exportarHojas } from './ui'
 import { TIPOS, TIPOS_FISCALES, MESES, totalesDe, gs, fechaCorta, analizarRuc } from '../../services/contabilidad'
 import { opcionesActividad } from '../SeleccionarContribuyente'
 import { enLibroIva, subtipoDe } from '../../services/irp'
+import { tomoActivo, usoDe, conEmision } from '../../services/rubricas'
 import '../../styles/InformeLibro.css'
 
 /**
@@ -199,13 +200,14 @@ const imprimir = ({ titulo, subtitulo, filtros, cols, lineas, filas, p }) => {
   if (!w) return 0
   w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escapar(titulo)}</title><style>
     @page{size:A4 ${p.orientacion === 'portrait' ? 'portrait' : 'landscape'};margin:0}
-    *{box-sizing:border-box} body{margin:0;font:10.5px/1.35 -apple-system,'Segoe UI',Roboto,sans-serif;color:#0b1b33}
+    *{box-sizing:border-box} body{margin:0;font:11px/1.35 Georgia,'Times New Roman',serif;color:#0b1b33}
     .pg{padding:${Number(p.margenSup) || 0}mm ${Number(p.margenDer) || 10}mm 10mm ${Number(p.margenIzq) || 10}mm;page-break-after:always;position:relative;min-height:100vh}
     .pg:last-child{page-break-after:auto}
-    header{border-bottom:1.5px solid #0b1b33;padding-bottom:5px;margin-bottom:8px}
-    h1{font-size:14px;margin:0} header p{margin:1px 0 0;color:#3a4a63} header p.f{font-size:9.5px;color:#6b7a90}
+    header{border-top:3px double #0b1b33;border-bottom:3px double #0b1b33;padding:5px 0;margin-bottom:8px;text-align:center}
+    h1{font-size:15px;margin:0;letter-spacing:.08em;text-transform:uppercase} header p{margin:1px 0 0;color:#3a4a63} header p.f{font-size:9.5px;color:#6b7a90}
     table{width:100%;border-collapse:collapse} th,td{padding:3px 5px;border-bottom:1px solid #dce5f0;text-align:left;vertical-align:top}
-    th{font-size:8.5px;text-transform:uppercase;letter-spacing:.05em;color:#6b7a90;border-bottom:1.5px solid #0b1b33}
+    td+td,th+th{border-left:1px solid #c9d6de}
+    th{font-size:9px;text-transform:uppercase;letter-spacing:.05em;color:#0b1b33;background:#edf4f1;border-top:1.5px solid #0b1b33;border-bottom:3px double #0b1b33;text-align:center}
     .n{text-align:right;font-family:ui-monospace,Consolas,monospace;white-space:nowrap} .m{font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
     tr.g td{font-weight:650;background:#f2f5f9;padding-top:6px}
     tr.st td{font-weight:600;border-bottom:1px solid #9fb0c6} tr.tr td{font-style:italic;color:#3a4a63;background:#f8fafc}
@@ -259,7 +261,7 @@ function Radios({ legend, name, value, onChange, opciones }) {
 }
 
 export default function InformeLibro({ lado }) {
-  const { comprobantes, contribuyente, ejercicio } = useContable()
+  const { comprobantes, contribuyente, ejercicio, rubricas, usuario, ir } = useContable()
   const compras = lado === 'compra'
   const libro = compras ? 'Libro Compras' : 'Libro Ventas'
   const clave = `quadra_inf_${lado}_${contribuyente.clienteId}`
@@ -274,6 +276,10 @@ export default function InformeLibro({ lado }) {
     return { ...OPCIONES, ...guardado, ...inicio, persona: '', actividad: contribuyente.actividad || guardado.actividad || actividades[0]?.id || '' }
   })
   const [folio, setFolio] = useState(() => Number(localStorage.getItem(claveFolio)) || 1)
+  // con el libro rubricado en Quadra, el folio sale del control de folios del tomo
+  const rub = tomoActivo(rubricas?.items || [], compras ? 'ct-libro-compras' : 'ct-libro-ventas')
+  const sigRub = rub ? usoDe(rub).siguiente : null
+  useEffect(() => { if (sigRub) setFolio(sigRub) }, [sigRub])
   const [aviso, setAviso] = useState('')
   const set = (c) => { setO((x) => ({ ...x, ...c })); setAviso('') }
 
@@ -374,6 +380,7 @@ export default function InformeLibro({ lado }) {
     if (rubricada) {
       const siguiente = folio + n
       localStorage.setItem(claveFolio, String(siguiente))
+      if (rub && folio === sigRub) rubricas.guardar(conEmision(rub, { hojas: n, periodo: `${fechaCorta(o.desde)} a ${fechaCorta(o.hasta)}`, origen: 'impresion', usuario }))
       setFolio(siguiente)
       setAviso(`Se enviaron ${n} ${n === 1 ? 'hoja' : 'hojas'} (folios ${folio} a ${folio + n - 1}). El próximo informe arranca en el folio ${siguiente}.`)
     }
@@ -506,6 +513,7 @@ export default function InformeLibro({ lado }) {
           </p>
           <button type="button" className="q-btn q-btn--primary" onClick={onImprimir} disabled={!!fechasMal || !filas.length}><Printer size={16} strokeWidth={1.8} /> Imprimir</button>
           <button type="button" className="q-btn q-btn--line" onClick={onExcel} disabled={!!fechasMal || !filas.length}><FileSpreadsheet size={16} strokeWidth={1.8} /> Exportar XLS</button>
+          {rubricada && <button type="button" className="q-btn q-btn--ghost" onClick={() => ir('ct-rubricas')}><Stamp size={16} strokeWidth={1.8} /> PDF con rúbrica</button>}
         </footer>
       </section>
 

@@ -218,7 +218,8 @@ export const menusPara = (contribuyente) => {
     .map((it) => {
       if (it.label === 'Libros') {
         const ids = (regla ? [...obl] : librosObligatorios(null)).filter((id) => LIBRO_CONTABLE.has(id))
-        return { ...it, items: ids.map((id) => ({ id: INFORME_DE[id] || id, label: LIBROS.find((l) => l.id === id).nombre, hint: INFORME_DE[id] ? 'filtros, rubricada y Excel' : undefined })) }
+        const items = ids.map((id) => ({ id: INFORME_DE[id] || id, label: LIBROS.find((l) => l.id === id).nombre, hint: INFORME_DE[id] ? 'filtros, rubricada y Excel' : undefined }))
+        return { ...it, items: items.length ? [...items, { id: 'ct-rubricas', label: 'Libros rubricados · PDF', hint: 'rúbricas y folios usados' }] : items }
       }
       if (it.items) return { ...it, items: filtrar(it.items) }
       if (!ver(it.id)) return null

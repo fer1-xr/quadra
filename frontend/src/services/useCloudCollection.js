@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { espacioId } from './estudio'
+import { authService } from './authService'
+import { puede, avisarDenegado } from './permisos'
 
 const TABLE = 'workspace_items'
 const SAVE_DELAY = 500
@@ -77,17 +79,43 @@ export function useCloudCollection(kind, legacyKey, { clienteId } = {}) {
   const sync = useCallback(async () => {
     const { userId, remote } = ctx.current
     if (!ctx.current.online || !userId) return
-    const list = latest.current
+    let list = latest.current
+
+    // permisos del funcionario: lo que no puede guardar se deshace acá (la base igual lo rechazaría)
+    const user = kind === 'favorito' ? null : authService.getUser()
+    const permite = (accion) => puede(user, kind === 'cliente' ? 'clientes' : accion)
+    const denegadas = []
 
     const upserts = []
     const seen = new Set()
+    const corregida = []
     for (const item of list) {
       const id = String(item.id)
-      seen.add(id)
       const json = JSON.stringify(item)
-      if (remote.get(id) !== json) upserts.push({ user_id: userId, kind, id, data: item, json })
+      const antes = remote.get(id)
+      if (antes === json) { seen.add(id); corregida.push(item); continue }
+      const accion = antes === undefined ? 'cargar' : 'editar'
+      if (!permite(accion)) {
+        denegadas.push(kind === 'cliente' ? 'clientes' : accion)
+        if (antes !== undefined) { seen.add(id); corregida.push(JSON.parse(antes)) }
+        continue
+      }
+      seen.add(id)
+      corregida.push(item)
+      upserts.push({ user_id: userId, kind, id, data: item, json })
     }
-    const deletes = [...remote.keys()].filter((id) => !seen.has(id))
+    let deletes = [...remote.keys()].filter((id) => !seen.has(id))
+    if (deletes.length && !permite('borrar')) {
+      denegadas.push(kind === 'cliente' ? 'clientes' : 'borrar')
+      deletes.forEach((id) => corregida.push(JSON.parse(remote.get(id))))
+      deletes = []
+    }
+    if (denegadas.length) {
+      list = corregida
+      latest.current = corregida
+      setItems(corregida)
+      avisarDenegado(denegadas)
+    }
     if (!upserts.length && !deletes.length) {
       setStatus('saved')
       return

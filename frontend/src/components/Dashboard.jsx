@@ -23,6 +23,8 @@ import Historial from './Historial'
 import MiCuenta from './MiCuenta'
 import EquipoEstudio from './EquipoEstudio'
 import GuardarEnNube from './GuardarEnNube'
+import AvisoPermisos from './AvisoPermisos'
+import { resumenPermisos, perfilDe } from '../services/permisos'
 import NotasReuniones from './NotasReuniones'
 import Vencimientos from './Vencimientos'
 import NotificacionesCampana from './NotificacionesCampana'
@@ -382,6 +384,11 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
           ) : (
             <span className="q-ctxbar__item">Hola, {user?.name || user?.email}</span>
           )}
+          {esMiembro(user) && perfilDe(user.estudio.permisos) !== 'completo' && (
+            <span className="q-ctxbar__item" title="Lo que tu usuario puede hacer con los datos del estudio">
+              <b>Permisos:</b> {resumenPermisos(user.estudio.permisos)}
+            </span>
+          )}
           <span className="q-ctxbar__fecha">{today}</span>
         </div>
         </div>
@@ -739,6 +746,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
             )}
           </div>
         </main>
+        <AvisoPermisos user={user} />
       </div>
     </div>
     </ContribuyenteContext.Provider>

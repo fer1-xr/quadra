@@ -4,6 +4,7 @@ import { authService } from '../services/authService'
 import { PLANES, planDe, precioPlan } from '../services/planes'
 import { errorFoto, prepararFoto } from '../services/fotoPerfil'
 import { sincronizarMiFoto } from '../services/estudio'
+import { resumenPermisos } from '../services/permisos'
 import '../styles/MiCuenta.css'
 
 const porMes = (plan) => (plan.precio == null ? precioPlan(plan) : `${precioPlan(plan)} por mes`)
@@ -223,6 +224,7 @@ function MiCuenta({ user, onUserUpdate, onChangePassword }) {
                 <span className="q-cuenta__desde">
                   {perfil.estudio.cargo ? `${perfil.estudio.cargo} · ` : ''}Plan {planActual.nombre} · administrado por {perfil.estudio.owner_nombre}
                 </span>
+                <span className="q-cuenta__desde">Permisos: {resumenPermisos(perfil.estudio.permisos)}</span>
               </dd>
             ) : (
               <dd>

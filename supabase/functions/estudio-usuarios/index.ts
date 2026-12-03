@@ -26,6 +26,9 @@ const falla = (error: string, status = 400) => json({ error }, status)
 
 const BAN_INDEFINIDO = '876000h' // 100 años
 
+// Símbolos que acepta Supabase Auth (Policies → Password requirements)
+const SIMBOLO = /[!@#$%^&*()_+\-=[\]{};'\\:"|<>?,./`~]/
+
 // Misma regla que frontend/src/services/passwordPolicy.js
 const validarContrasena = (p: string, email = ''): string | null => {
   if (/^\s|\s$/.test(p)) return 'La contraseña no puede empezar ni terminar con espacios.'
@@ -34,11 +37,20 @@ const validarContrasena = (p: string, email = ''): string | null => {
   if (!/[a-z]/.test(p)) faltan.push('una minúscula')
   if (!/[A-Z]/.test(p)) faltan.push('una mayúscula')
   if (!/\d/.test(p)) faltan.push('un número')
-  if (!/[^A-Za-z0-9\s]/.test(p)) faltan.push('un símbolo')
+  if (!SIMBOLO.test(p)) faltan.push('un símbolo')
   if (faltan.length) return `A la contraseña le falta: ${faltan.join(', ')}.`
   const usuario = email.split('@')[0].toLowerCase()
   if (usuario.length >= 4 && p.toLowerCase().includes(usuario)) return 'La contraseña no puede contener el email.'
   return null
+}
+
+// Permisos por acción. Igual que frontend/src/services/permisos.js; null = todo permitido
+const ACCIONES = ['cargar', 'editar', 'borrar', 'clientes']
+const limpiarPermisos = (v: unknown): Record<string, boolean> | null => {
+  if (v == null) return null
+  if (typeof v !== 'object' || Array.isArray(v)) throw new Error('permisos debe ser un objeto o null')
+  const p = Object.fromEntries(ACCIONES.map((a) => [a, (v as Record<string, unknown>)[a] !== false]))
+  return Object.values(p).every(Boolean) ? null : p
 }
 
 const limpiarClientes = (v: unknown): string[] | null => {
@@ -134,6 +146,7 @@ Deno.serve(async (req) => {
         cargo: String(body.cargo || '').trim() || null,
         clientes: limpiarClientes(body.clientes),
         contable: body.contable !== false,
+        permisos: limpiarPermisos(body.permisos),
         activo: true,
         ...(foto ? { avatar_url: foto } : {}),
       }
@@ -158,6 +171,7 @@ Deno.serve(async (req) => {
       if ('cargo' in body) cambios.cargo = String(body.cargo || '').trim() || null
       if ('clientes' in body) cambios.clientes = limpiarClientes(body.clientes)
       if ('contable' in body) cambios.contable = body.contable !== false
+      if ('permisos' in body) cambios.permisos = limpiarPermisos(body.permisos)
       if ('avatar_url' in body) {
         try { cambios.avatar_url = limpiarFoto(body.avatar_url) } catch (e) { return falla((e as Error).message) }
       }
