@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Home, BookOpen, BarChart3, Wallet, Calculator, Building2, TrendingUp, LineChart, CreditCard, Sun, Moon, LogOut, CheckSquare, Target, FileText, Users, Briefcase, ArrowLeftRight, History, Pin, PanelLeft, PanelLeftClose, X, NotebookPen, CalendarClock, UserCog } from 'lucide-react'
+import { Home, BookOpen, BarChart3, Wallet, Calculator, Building2, TrendingUp, LineChart, CreditCard, Sun, Moon, LogOut, CheckSquare, Target, FileText, Users, Briefcase, ArrowLeftRight, History, Pin, PanelLeft, PanelLeftClose, X, NotebookPen, CalendarClock, UserCog, Trash2 } from 'lucide-react'
 import { moduloDisponible } from '../services/informes'
 import { esAdminEstudio } from '../services/planes'
 import '../styles/Sidebar.css'
@@ -80,7 +80,8 @@ function Sidebar({ currentView, onNavigate, user, onLogout, isOpen = false, onCl
     items: [
       { id: 'clientes', label: 'Gestión de Clientes', icon: Users },
       // el titular de un plan con equipo administra los usuarios de su estudio
-      ...(esAdminEstudio(user) ? [{ id: 'equipo', label: 'Usuarios del estudio', icon: UserCog }] : [])
+      ...(esAdminEstudio(user) ? [{ id: 'equipo', label: 'Usuarios del estudio', icon: UserCog }] : []),
+      { id: 'papelera', label: 'Papelera', icon: Trash2 }
     ]
   }
 

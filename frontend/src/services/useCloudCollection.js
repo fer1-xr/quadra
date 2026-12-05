@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient'
 import { espacioId } from './estudio'
 import { authService } from './authService'
 import { puede, avisarDenegado } from './permisos'
+import { avisarBorrado, EVENTO_RECARGA } from './papelera'
 
 const TABLE = 'workspace_items'
 const SAVE_DELAY = 500
@@ -70,6 +71,14 @@ export function useCloudCollection(kind, legacyKey, { clienteId } = {}) {
   const [items, setItems] = useState([])
   const [status, setStatus] = useState('loading')
   const [ready, setReady] = useState(false)
+  // sube cuando se restaura algo de este tipo desde la papelera: vuelve a leer la base
+  const [recarga, setRecarga] = useState(0)
+
+  useEffect(() => {
+    const alRestaurar = (e) => { if (e.detail?.kinds?.includes(kind)) setRecarga((n) => n + 1) }
+    window.addEventListener(EVENTO_RECARGA, alRestaurar)
+    return () => window.removeEventListener(EVENTO_RECARGA, alRestaurar)
+  }, [kind])
 
   const ctx = useRef({ userId: null, cacheKey: null, remote: new Map(), online: false })
   const timer = useRef(null)
@@ -134,6 +143,8 @@ export function useCloudCollection(kind, legacyKey, { clienteId } = {}) {
         const { error } = await supabase.from(TABLE).delete().eq('user_id', userId).eq('kind', kind).in('id', deletes)
         if (error) throw error
         deletes.forEach((id) => remote.delete(id))
+        // quedan en la papelera (trigger de la base): el aviso ofrece deshacer
+        if (kind !== 'favorito') avisarBorrado(kind, deletes)
       }
       setStatus('saved')
     } catch (err) {
@@ -212,7 +223,7 @@ export function useCloudCollection(kind, legacyKey, { clienteId } = {}) {
     })()
 
     return () => { cancelled = true }
-  }, [kind, legacyKey, filtro]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kind, legacyKey, filtro, recarga]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // guardar cada cambio (solo después de cargar, para no pisar datos)
   useEffect(() => {

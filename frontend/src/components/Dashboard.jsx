@@ -24,6 +24,8 @@ import MiCuenta from './MiCuenta'
 import EquipoEstudio from './EquipoEstudio'
 import GuardarEnNube from './GuardarEnNube'
 import AvisoPermisos from './AvisoPermisos'
+import AvisoBorrado from './AvisoBorrado'
+import Papelera from './Papelera'
 import { resumenPermisos, perfilDe } from '../services/permisos'
 import NotasReuniones from './NotasReuniones'
 import Vencimientos from './Vencimientos'
@@ -242,6 +244,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     flujo: 'Flujo de Caja',
     cotizacion: 'Cotización',
     clientes: 'Gestión de Clientes',
+    papelera: 'Papelera',
     cuenta: 'Mi Cuenta',
     ...Object.fromEntries(Object.entries(VISTAS_CONTABLES).map(([id, v]) => [id, v.titulo])),
     ...(soloIrp(contribuyente) ? { 'ct-libro-compras': 'Egresos', 'ct-libro-ventas': 'Ingresos' } : {})
@@ -257,6 +260,7 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
     'importar-documentos': 'Conciliación', 'control-pagos': 'Conciliación',
     liquidacion: 'Cálculo', activofijo: 'Cálculo', flujo: 'Cálculo', cotizacion: 'Cálculo',
     clientes: 'Gestión',
+    papelera: 'Gestión',
     historial: 'Nube',
     ...Object.fromEntries(Object.entries(VISTAS_CONTABLES).map(([id, v]) => [id, v.grupo]))
   }
@@ -741,12 +745,15 @@ function Dashboard({ user, onLogout, onUserUpdate }) {
               <GestionClientes user={user} onTrabajar={trabajarEnCliente} onVerPlanes={() => handleNavigate('cuenta')} />
             )}
 
+            {view === 'papelera' && <Papelera key={contribuyente?.clienteId || 'estudio'} />}
+
             {view === 'equipo' && !esMiembro(user) && (
               <EquipoEstudio user={user} onUserUpdate={onUserUpdate} onVerPlanes={() => handleNavigate('cuenta')} />
             )}
           </div>
         </main>
         <AvisoPermisos user={user} />
+        <AvisoBorrado onVerPapelera={() => handleNavigate('papelera')} />
       </div>
     </div>
     </ContribuyenteContext.Provider>

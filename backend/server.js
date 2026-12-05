@@ -14,6 +14,13 @@ dotenv.config();
 
 const app = express();
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
+// Cliente con la clave de servicio (salta RLS): solo para lo que ningún usuario puede hacer
+// directo, como sumar pares al padrón compartido de timbrados. Sin la variable, eso se omite.
+const supabaseServicio = process.env.SUPABASE_SERVICE_ROLE_KEY
+  ? createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+  : null;
 // En producción: FRONTEND_URL = dominio(s) del frontend separados por coma (ej. https://quadra.vercel.app).
 // En desarrollo (sin FRONTEND_URL) se permite cualquier origen.
 const allowedOrigins = (process.env.FRONTEND_URL || '').split(',').map((o) => o.trim().replace(/\/$/, '')).filter(Boolean);
@@ -583,8 +590,8 @@ app.post('/api/reconciliation', verifyToken, async (req, res) => {
     const { discrepancies, contribuyente, periodo, avisos, timbrados } = reconcile(rg90Data, libroData);
 
     // padrón propio de timbrados: si falla, la conciliación sigue igual
-    if (timbrados.length) {
-      req.supabase.rpc('aprender_timbrados', { items: timbrados })
+    if (timbrados.length && supabaseServicio) {
+      supabaseServicio.rpc('aprender_timbrados', { items: timbrados })
         .then(({ error }) => { if (error) console.warn('aprender_timbrados:', error.message); })
         .catch((err) => console.warn('aprender_timbrados:', err.message));
     }
