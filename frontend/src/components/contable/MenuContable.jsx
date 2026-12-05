@@ -139,7 +139,8 @@ const MENUS = [
           { id: 'ct-resumen-rgc', label: 'Resumen de IRP-RGC', hint: 'ganancia de capital, PDF' },
           { id: 'ct-balance', label: 'Balance General' },
           { id: 'ct-resultados', label: 'Estado de Resultados' },
-          { id: 'ct-revision', label: 'Revisión de documentos', hint: 'errores y pendientes antes de presentar' }
+          { id: 'ct-revision', label: 'Revisión de documentos', hint: 'errores y pendientes antes de presentar' },
+          { id: 'ct-revision-cdc', label: 'Revisión de compras por CDC', hint: 'proveedor, concepto y si es deducible' }
         ]
       }
     ]

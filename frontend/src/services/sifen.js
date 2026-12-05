@@ -18,3 +18,5 @@ const pedir = async (ruta, cuerpo) => {
 
 export const consultarSifen = (cdc, clienteId, lado) => pedir('consultar', { cdc, clienteId, lado })
 export const leerXmlSifen = (xml, clienteId, lado) => pedir('leer-xml', { xml, clienteId, lado })
+/** varios CDC de compras de una vez (hasta 20): { data: { resultados: [{ cdc, data | error }] } } */
+export const consultarLoteSifen = (cdcs, clienteId) => pedir('consultar-lote', { cdcs, clienteId })

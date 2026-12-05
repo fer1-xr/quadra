@@ -1,0 +1,35 @@
+/* QUADRA · revisión de compras por CDC */
+.inf-aviso.is-info { color: var(--q-ink-2); background: var(--q-surface-2); }
+
+.rc-resumen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px 24px;
+  margin-bottom: 14px;
+}
+.rc-resumen > div { display: grid; gap: 2px; }
+.rc-resumen strong { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--q-ink); }
+.rc-resumen small { font-size: 12.5px; color: var(--q-ink-2); }
+
+.rc-prog { font-size: 13px; color: var(--q-ink-2); font-variant-numeric: tabular-nums; }
+
+.rc-tabla td { vertical-align: top; }
+.rc-sub { display: block; font-size: 11.5px; font-style: normal; color: var(--q-ink-3); }
+.rc-concepto { min-width: 220px; max-width: 420px; }
+.rc-concepto .ct-link { text-align: left; line-height: 1.4; }
+
+.rc-ver { display: grid; gap: 2px; min-width: 150px; }
+.rc-ver__sel { height: 30px; font-size: 12.5px; font-weight: 600; }
+.rc-ver__sel.is-ok { color: var(--q-ok); border-color: var(--q-ok-line); background: var(--q-ok-bg); }
+.rc-ver__sel.is-err { color: var(--q-err); border-color: var(--q-err-line); background: var(--q-err-bg); }
+.rc-ver__sel.is-warn { color: var(--q-warn); }
+.rc-ver__cas { font-size: 11px; color: var(--q-ink-3); }
+
+.rc-detalle td { background: var(--q-surface-2); }
+.rc-detalle p { margin: 4px 0; font-size: 13px; line-height: 1.5; color: var(--q-ink-2); }
+.rc-detalle .q-input { max-width: 520px; margin-top: 4px; }
+.rc-items { margin: 0 0 8px; padding: 0; list-style: none; max-width: 640px; }
+.rc-items li { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; border-bottom: 1px dotted var(--q-line); font-size: 13px; }
+.rc-cdc { font-size: 11.5px !important; color: var(--q-ink-3) !important; }
+.rc-items-celda { display: grid; gap: 2px; }
+.rc-items-celda > span + span { padding-top: 2px; border-top: 1px dotted var(--q-line); }

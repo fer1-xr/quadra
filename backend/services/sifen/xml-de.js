@@ -138,7 +138,14 @@ export function leerDE(xml) {
   const tc = num(de, 'dTiCam');
   if (moneda !== 'PYG' && !tc) avisos.push('La factura no trae un tipo de cambio único: completalo.');
 
-  const descripciones = todos(de, 'gCamItem').map((i) => val(i, 'dDesProSer')).filter(Boolean);
+  const items = todos(de, 'gCamItem').map((i) => ({
+    descripcion: val(i, 'dDesProSer'),
+    cantidad: num(i, 'dCantProSer'),
+    unitario: num(i, 'dPUniProSer'),
+    total: num(i, 'dTotOpeItem') ?? num(i, 'dTotBruOpeItem'),
+    tasa: num(i, 'dTasaIVA'),
+  })).filter((i) => i.descripcion).slice(0, 200);
+  const descripciones = items.map((i) => i.descripcion);
   const aso = buscar(de, 'gCamDEAsoc');
   const cdcAso = val(aso, 'dCdCDERef');
   let asociado = '';
@@ -162,6 +169,7 @@ export function leerDE(xml) {
     total: r(total),
     asociado,
     concepto: descripciones.slice(0, 5).join(', ').slice(0, 160),
+    items,
     avisos,
   };
 }

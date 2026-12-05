@@ -24,6 +24,7 @@ import {
 import { IndicesFinancieros, PuntoEquilibrio } from './InformesFinancieros'
 import ImportarExportar from './ImportarExportar'
 import Formulario145 from './Formulario145'
+import RevisionCdc from './RevisionCdc'
 import { BalanceSumasSaldos, BalanceRG49, BalanceRG49Completo, Anexo5Notas } from './Balances'
 import '../../styles/Contabilidad.css'
 import '../../styles/InformesClasico.css'
@@ -58,6 +59,7 @@ export const VISTAS_CONTABLES = {
   'ct-nd-venta': { titulo: 'Notas de débito por venta', grupo: 'Movimientos' },
   'ct-revision': { titulo: 'Revisión de documentos', grupo: 'Informes · Auxiliares' },
   'ct-f145': { titulo: 'Formulario 145 · planilla rectificativa', grupo: 'Informes' },
+  'ct-revision-cdc': { titulo: 'Revisión de compras por CDC', grupo: 'Informes · Auxiliares' },
   'ct-recibo-cobro': { titulo: 'Recibos de cobro', grupo: 'Movimientos' },
   'ct-recibo-pago': { titulo: 'Recibos de pago', grupo: 'Movimientos' },
   'ct-ret-emitida': { titulo: 'Retenciones IVA emitidas', grupo: 'Movimientos' },
@@ -130,6 +132,7 @@ function Vista({ vista }) {
     case 'ct-inf-auditoria': return <InfAuditoria />
     case 'ct-revision': return <InfRevision />
     case 'ct-f145': return <Formulario145 key={vista} />
+    case 'ct-revision-cdc': return <RevisionCdc />
     case 'ct-rg55-venta': return <InfRG55 key={vista} lado="venta" />
     case 'ct-rg55-compra': return <InfRG55 key={vista} lado="compra" />
     case 'ct-diario': return <LibroDiario />

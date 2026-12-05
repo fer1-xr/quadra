@@ -119,3 +119,50 @@ test('rutas: sólo entrega facturas del contribuyente', async (t) => {
   for (let i = 0; i < 30; i++) ultimo = await post('/leer-xml', { xml: de(), clienteId: 'c1', lado: 'compra' });
   assert.equal(ultimo.status, 429);
 });
+
+test('ítems de la factura con cantidad, precio y tasa', () => {
+  const xml = de().replace('<gCamItem><dDesProSer>Item uno</dDesProSer></gCamItem>',
+    '<gCamItem><dDesProSer>Nafta 95</dDesProSer><dCantProSer>20</dCantProSer><gValorItem><dPUniProSer>7500</dPUniProSer><gValorRestaItem><dTotOpeItem>150000</dTotOpeItem></gValorRestaItem></gValorItem><gCamIVA><dTasaIVA>10</dTasaIVA></gCamIVA></gCamItem>');
+  const d = leerDE(xml);
+  assert.deepEqual(d.items[0], { descripcion: 'Nafta 95', cantidad: 20, unitario: 7500, total: 150000, tasa: 10 });
+  assert.equal(d.items[1].descripcion, 'Item dos');
+});
+
+test('rutas: consulta por lote, con errores por CDC y corte sin certificado', async (t) => {
+  const clientes = { c1: { ruc: '80012345-0' }, otro: { ruc: '1234567-9' } };
+  const otroCdc = ((s) => s + dv11(s))(CDC.slice(0, 42) + (CDC[42] === '9' ? '8' : '9'));
+  let modo = 'ok';
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    let id;
+    const q = { select: () => q, eq: (k, v) => { if (k === 'id') id = v; return q; }, maybeSingle: async () => ({ data: clientes[id] ? { data: clientes[id] } : null, error: null }) };
+    req.user = { id: `u-${modo}` };
+    req.supabase = { from: () => q };
+    next();
+  });
+  app.use('/', crearRutasSifen(async (cdc) => {
+    if (modo === 'sin') { const { ErrorSifen } = await import('./xml-de.js'); throw new ErrorSifen('falta', 503, 'SIN_CERTIFICADO'); }
+    if (cdc === otroCdc) { const { ErrorSifen } = await import('./xml-de.js'); throw new ErrorSifen('no está', 404, '0420'); }
+    return { ...leerDE(de()), cancelado: false };
+  }));
+  const srv = http.createServer(app);
+  await new Promise((r) => srv.listen(0, r));
+  t.after(() => srv.close());
+  const post = async (body) => {
+    const r = await fetch(`http://127.0.0.1:${srv.address().port}/consultar-lote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: r.status, ...(await r.json()) };
+  };
+  const r = await post({ cdcs: [CDC, otroCdc, '123', CDC], clienteId: 'c1' });
+  assert.equal(r.data.resultados.length, 3);
+  assert.equal(r.data.resultados[0].data.items.length, 2);
+  assert.equal(r.data.resultados[1].error.codigo, '0420');
+  assert.equal(r.data.resultados[2].error.codigo, 'CDC');
+  const ajena = await post({ cdcs: [CDC], clienteId: 'otro' });
+  assert.equal(ajena.data.resultados[0].error.codigo, 'AJENA');
+  assert.equal(ajena.data.resultados[0].data, undefined);
+  assert.equal((await post({ cdcs: Array(21).fill(0).map((_, i) => String(i)), clienteId: 'c1' })).codigo, 'LOTE');
+  modo = 'sin';
+  const sin = await post({ cdcs: [CDC, otroCdc], clienteId: 'c1' });
+  assert.ok(sin.data.resultados.every((x) => x.error.codigo === 'SIN_CERTIFICADO'));
+});
