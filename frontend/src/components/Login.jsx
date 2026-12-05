@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Eye, EyeOff, Mail, Lock, ArrowRight, ShieldCheck, FileCheck2, Landmark } from 'lucide-react'
+import { Eye, EyeOff, Mail, Lock, ArrowRight, Scale, ShieldCheck, Landmark } from 'lucide-react'
 import { authService } from '../services/authService'
 import AuthShell from './AuthShell'
 
@@ -34,19 +34,19 @@ function Login({ onLogin, onSwitchToRegister, onSwitchToForgotPassword }) {
   return (
     <AuthShell>
       <section className="ql-hero">
-        <p className="ql-eyebrow">Conciliación contable · Paraguay</p>
+        <p className="ql-eyebrow">Sistema contable · Paraguay</p>
         <h1 className="ql-title">
           Cada guaraní,<br />
           <span className="ql-serif">conciliado.</span>
         </h1>
         <p className="ql-sub">
-          Extractos bancarios, documentos de SIFEN y registros contables, cruzados en un solo lugar.
-          El cierre mensual con evidencia, no con planillas.
+          Registros de Marangatu y registros contables, cruzados en un solo lugar.
+          El cierre mensual con evidencia, no con planillas dispersas.
         </p>
         <ul className="ql-meta">
-          <li><Landmark size={15} /> Extractos bancarios</li>
-          <li><FileCheck2 size={15} /> Documentos SIFEN</li>
-          <li><ShieldCheck size={15} /> Datos cifrados</li>
+          <li><Landmark size={15} /> Cruce bancario</li>
+          <li><Scale size={15} /> Cruce contable vs. tributario</li>
+          <li><ShieldCheck size={15} /> Datos cifrados y protegidos</li>
         </ul>
       </section>
 
